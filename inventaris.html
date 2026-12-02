@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dashboard Inventaris Jaringan — SIGAS</title>
+<link rel="stylesheet" href="shared/styles.css">
+</head>
+<body>
+<div class="app-shell">
+  <div class="sidebar" id="sidebar-root"></div>
+  <div class="main-col">
+    <div class="header" id="header-root"></div>
+    <div class="content">
+      <div class="kpi-row" style="grid-template-columns:repeat(6,1fr);">
+        <div class="kpi-card"><div class="kpi-label">PANJANG PIPA TOTAL</div><div class="kpi-value">1.245,8 km</div></div>
+        <div class="kpi-card"><div class="kpi-label">SAMBUNGAN / WM</div><div class="kpi-value">48.230</div></div>
+        <div class="kpi-card"><div class="kpi-label">RESERVOIR</div><div class="kpi-value">18</div></div>
+        <div class="kpi-card"><div class="kpi-label">BOOSTER PUMP</div><div class="kpi-value">24</div></div>
+        <div class="kpi-card"><div class="kpi-label">VALVE</div><div class="kpi-value">612</div></div>
+        <div class="kpi-card"><div class="kpi-label">HYDRANT</div><div class="kpi-value">284</div></div>
+      </div>
+
+      <div class="grid-main-side">
+        <div class="card">
+          <div class="section-title" style="font-size:14px;">Panjang Pipa per Diameter (km)</div>
+          <div class="bar-chart" id="diaChart"></div>
+        </div>
+        <div class="card">
+          <div class="section-title" style="font-size:14px;">Panjang Pipa per Material (km)</div>
+          <div class="bar-chart" id="matChart"></div>
+        </div>
+      </div>
+
+      <div class="grid-main-side" style="margin-top:16px;">
+        <div class="card">
+          <div class="section-title" style="font-size:14px;">Panjang Pipa per Tahun Pasang (km)</div>
+          <div class="bar-chart" id="yearChart"></div>
+        </div>
+        <div class="card">
+          <div class="section-title" style="font-size:14px;">Sebaran Akurasi Data per Zona</div>
+          <div id="accuracyBars"></div>
+          <div style="font-size:11px;color:var(--slate);margin-top:8px;">Hijau=Survey GPS · Biru=As-built · Abu=Estimasi</div>
+        </div>
+      </div>
+
+      <div class="section-title" style="margin-top:20px;">Jumlah Aset per Zona</div>
+      <div class="card table-wrap">
+        <table>
+          <thead><tr><th>ZONA</th><th>PANJANG PIPA (KM)</th><th>WM</th><th>RESERVOIR</th><th>BOOSTER</th><th>VALVE</th></tr></thead>
+          <tbody id="zoneAssetBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="shared/data.js"></script>
+<script src="shared/shell.js"></script>
+<script src="shared/app.js"></script>
+<script>
+  Shell.mount({ active: "inventaris", breadcrumb: "Dashboard / Inventaris Jaringan" });
+
+  function barChart(elId, items, color) {
+    const max = Math.max(...items.map(i => i.v));
+    document.getElementById(elId).innerHTML = items.map(i => `
+      <div class="bar-col"><div class="bar" style="height:${(i.v/max*100).toFixed(0)}%;background:${color};"></div><div class="bar-label">${i.k}</div></div>
+    `).join("");
+  }
+  barChart("diaChart", [{k:"≤50",v:120},{k:"63-110",v:310},{k:"150-200",v:280},{k:"250-300",v:190},{k:"≥350",v:90}], "#0369a1");
+  barChart("matChart", [{k:"PVC",v:420},{k:"HDPE",v:360},{k:"GIP",v:240},{k:"DCIP",v:150},{k:"Lain",v:40}], "#7c3aed");
+  barChart("yearChart", [{k:"<2000",v:160},{k:"2000-10",v:360},{k:"2010-15",v:270},{k:"2015-20",v:330},{k:"2020+",v:140}], "#166534");
+
+  const zoneAcc = [
+    { z: "Zona A", gps: 62, as: 28, est: 10 }, { z: "Zona B", gps: 55, as: 35, est: 10 },
+    { z: "Zona C", gps: 70, as: 20, est: 10 }, { z: "Zona D", gps: 50, as: 40, est: 10 },
+  ];
+  document.getElementById("accuracyBars").innerHTML = zoneAcc.map(z => `
+    <div style="margin-bottom:12px;">
+      <div style="font-size:12px;margin-bottom:4px;">${z.z}</div>
+      <div class="stack-bar">
+        <div style="width:${z.gps}%;background:#166534;"></div>
+        <div style="width:${z.as}%;background:#1e40af;"></div>
+        <div style="width:${z.est}%;background:#94a3b8;"></div>
+      </div>
+    </div>`).join("");
+
+  const zoneAssets = [
+    { z: "Zona A - Cempaka", pipa: "182,4", wm: "8.420", res: 3, bst: 4, valve: 92 },
+    { z: "Zona B - Melati", pipa: "210,1", wm: "9.100", res: 4, bst: 5, valve: 110 },
+    { z: "Zona C - Anggrek", pipa: "165,0", wm: "7.200", res: 2, bst: 3, valve: 78 },
+    { z: "Zona D - Dahlia", pipa: "198,7", wm: "8.900", res: 3, bst: 4, valve: 101 },
+  ];
+  document.getElementById("zoneAssetBody").innerHTML = zoneAssets.map(z => `
+    <tr><td>${z.z}</td><td>${z.pipa}</td><td>${z.wm}</td><td>${z.res}</td><td>${z.bst}</td><td>${z.valve}</td></tr>
+  `).join("");
+</script>
+</body>
+</html>

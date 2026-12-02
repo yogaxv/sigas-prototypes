@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Edit Aset — SIGAS</title>
+<link rel="stylesheet" href="shared/styles.css">
+</head>
+<body>
+<div class="app-shell">
+  <div class="sidebar" id="sidebar-root"></div>
+  <div class="main-col">
+    <div class="header" id="header-root"></div>
+    <div class="content" id="pageContent">
+      <div style="margin-bottom:4px;"><a href="javascript:history.back()" style="font-size:12px;color:var(--link);">← Kembali</a></div>
+      <div style="font-size:12px;color:var(--slate);margin-bottom:4px;" id="kindLabel">Pipa</div>
+      <h1 style="font-size:22px;font-weight:700;margin:0 0 12px;">Edit Aset — <span id="kindTitle"></span></h1>
+      <div style="display:flex;align-items:center;gap:10px;margin-bottom:20px;">
+        <span style="font-size:13px;color:var(--slate);" id="assetIdLabel"></span>
+        <span id="badgesRow"></span>
+      </div>
+
+      <div class="tabs" data-tabs="#editTabPanels">
+        <button class="tab-btn active" data-tab="info">Informasi</button>
+        <button class="tab-btn" data-tab="foto">Foto</button>
+        <button class="tab-btn" data-tab="riwayat">Riwayat</button>
+      </div>
+
+      <div id="editTabPanels">
+        <div data-tab-panel="info" class="tab-panel active">
+          <div class="card" style="max-width:900px;">
+            <div class="section-title" style="font-size:14px;">Atribut Umum</div>
+            <div class="input-row2" id="commonFields"></div>
+
+            <div class="section-title" style="font-size:14px;margin-top:8px;">Atribut <span id="kindTitle2"></span></div>
+            <div class="input-row2" id="specificFields"></div>
+
+            <div class="field">
+              <label>Catatan</label>
+              <textarea id="catatanField"></textarea>
+            </div>
+          </div>
+        </div>
+        <div data-tab-panel="foto" class="tab-panel">
+          <div class="card" style="max-width:900px;">
+            <div class="photo-grid" style="max-width:400px;">
+              <div class="ph"></div><div class="ph"></div><div class="ph"></div>
+            </div>
+            <button class="btn btn-secondary btn-sm" style="margin-top:16px;">+ Tambah Foto</button>
+          </div>
+        </div>
+        <div data-tab-panel="riwayat" class="tab-panel">
+          <div class="card" style="max-width:900px;">
+            <div class="history-item">
+              <div class="who">Budi Santoso · input data</div>
+              <div class="when">28 Okt 2026, 10:12</div>
+            </div>
+            <div class="history-item">
+              <div class="who">Admin SIGAS · validasi disetujui</div>
+              <div class="when">30 Okt 2026, 09:00</div>
+              <div class="change">Kondisi: Sedang → Baik</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div style="display:flex;gap:10px;margin-top:24px;">
+        <button class="btn btn-primary" id="saveBtn">Simpan</button>
+        <button class="btn btn-secondary" onclick="history.back()">Batal</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="shared/data.js"></script>
+<script src="shared/shell.js"></script>
+<script src="shared/app.js"></script>
+<script>
+  Shell.mount({ active: "peta-gis", breadcrumb: "Peta & Data / Edit Aset" });
+
+  const params = new URLSearchParams(location.search);
+  const id = params.get("id");
+  const kind = params.get("kind") || "pipa";
+  const KIND_LABEL = { pipa: "Pipa", wm: "Sambungan Pelanggan / WM", reservoir: "Reservoir", booster: "Booster Pump", valve: "Valve", hydrant: "Hydrant", meter_induk: "Meter Induk" };
+
+  let asset = kind === "pipa" ? SIGAS_DATA.pipes.find(p => p.id === id) : SIGAS_DATA.points.find(p => p.id === id);
+  if (!asset) asset = kind === "pipa" ? SIGAS_DATA.pipes[0] : SIGAS_DATA.points[0];
+
+  document.getElementById("kindLabel").textContent = KIND_LABEL[kind];
+  document.getElementById("kindTitle").textContent = KIND_LABEL[kind];
+  document.getElementById("kindTitle2").textContent = KIND_LABEL[kind];
+  document.getElementById("assetIdLabel").textContent = asset.id;
+  document.getElementById("badgesRow").innerHTML = badgeHtml(asset.status) + " " + badgeHtml(asset.akurasi);
+  document.getElementById("catatanField").value = asset.catatan || "";
+
+  function selectField(label, value, options) {
+    return `<div class="field"><label>${label}</label><select>${options.map(o => `<option ${o===value?'selected':''}>${o}</option>`).join("")}</select></div>`;
+  }
+  function textField(label, value, readonly) {
+    return `<div class="field"><label>${label}</label><input type="text" value="${value ?? ''}" ${readonly ? 'readonly' : ''}></div>`;
+  }
+
+  document.getElementById("commonFields").innerHTML = [
+    textField("ID", asset.id, true),
+    selectField("Zona/DMA", asset.zona, SIGAS_DATA.zones.map(z => z.name)),
+    selectField("Status data", asset.status, ["Draft", "Menunggu validasi", "Disetujui", "Ditolak"]),
+    selectField("Tingkat akurasi", asset.akurasi, ["Survey GPS", "As-built", "Estimasi"]),
+    textField("Surveyor", asset.surveyor || "Budi Santoso", true),
+    textField("Tanggal input", asset.tglInput || "03 Nov 2026", true),
+    textField("Validator", asset.validator || "—", true),
+    textField("Tanggal validasi", asset.tglValidasi || "—", true),
+  ].join("");
+
+  let specificHtml = "";
+  if (kind === "pipa") {
+    specificHtml = [
+      textField("Diameter (mm)", asset.diameter),
+      selectField("Material", asset.material, ["PVC", "HDPE", "GIP", "DCIP", "Lainnya"]),
+      selectField("Fungsi", asset.fungsi, ["Transmisi", "Distribusi", "Dinas"]),
+      textField("Tahun pasang", asset.tahun),
+      textField("Kedalaman (m)", asset.kedalaman),
+      selectField("Kondisi", asset.kondisi, ["Baik", "Sedang", "Rusak"]),
+      textField("Panjang (m, otomatis)", "142", true),
+    ].join("");
+  } else if (kind === "wm") {
+    specificHtml = [
+      textField("Nama pelanggan", asset.nama), textField("Alamat", asset.alamat),
+      textField("No. meter", asset.noMeter), textField("Merek meter", asset.merek),
+      textField("Ukuran meter", asset.ukuran), textField("Tahun pasang meter", asset.tahunPasang),
+      textField("Angka meter saat survey", asset.angkaMeter),
+      selectField("Kondisi meter", asset.kondisiMeter, ["Normal", "Macet", "Buram", "Rusak", "Tidak ada"]),
+      selectField("Status sambungan", asset.statusSambungan, ["Aktif", "Putus", "Tidak diketahui"]),
+    ].join("");
+  } else if (kind === "reservoir") {
+    specificHtml = [textField("Nama", asset.nama), textField("Kapasitas (m³)", asset.kapasitas), textField("Elevasi (m)", asset.elevasi), selectField("Jenis", asset.jenis, ["Ground", "Elevated"]), selectField("Kondisi", asset.kondisi, ["Baik","Sedang","Rusak"])].join("");
+  } else if (kind === "booster") {
+    specificHtml = [textField("Nama", asset.nama), textField("Kapasitas (L/detik)", asset.kapasitas), textField("Head (m)", asset.head), textField("Daya (kW)", asset.daya), textField("Jam operasi/hari", asset.jamOperasi), selectField("Kondisi", asset.kondisi, ["Baik","Sedang","Rusak"])].join("");
+  } else if (kind === "valve") {
+    specificHtml = [selectField("Jenis", asset.jenis, ["Gate","Butterfly","Check","PRV"]), textField("Diameter (mm)", asset.diameter), selectField("Posisi", asset.posisi, ["Buka","Tutup","Sebagian"]), selectField("Kondisi", asset.kondisi, ["Baik","Sedang","Rusak"])].join("");
+  } else if (kind === "hydrant") {
+    specificHtml = [textField("Diameter (mm)", asset.diameter), selectField("Kondisi", asset.kondisi, ["Baik","Sedang","Rusak"])].join("");
+  } else if (kind === "meter_induk") {
+    specificHtml = [textField("Nama", asset.nama), textField("Diameter (mm)", asset.diameter), textField("Jenis meter", asset.jenisMeter), selectField("Kondisi", asset.kondisi, ["Baik","Sedang","Rusak"])].join("");
+  }
+  document.getElementById("specificFields").innerHTML = specificHtml;
+
+  document.getElementById("saveBtn").addEventListener("click", () => {
+    Shell.toast(`Perubahan aset ${asset.id} disimpan (simulasi).`, "success");
+    setTimeout(() => history.back(), 700);
+  });
+</script>
+</body>
+</html>

@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dashboard Progres Survey — SIGAS</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="stylesheet" href="shared/styles.css">
+<style>
+  #coverageMap { height: 300px; border-radius: 6px; }
+</style>
+</head>
+<body>
+<div class="app-shell">
+  <div class="sidebar" id="sidebar-root"></div>
+  <div class="main-col">
+    <div class="header" id="header-root"></div>
+    <div class="content">
+      <div class="kpi-row" style="grid-template-columns:repeat(4,1fr);">
+        <div class="kpi-card"><div class="kpi-label">TOTAL DATA MASUK</div><div class="kpi-value">2.840</div></div>
+        <div class="kpi-card"><div class="kpi-label">MENUNGGU VALIDASI</div><div class="kpi-value">312</div></div>
+        <div class="kpi-card"><div class="kpi-label">DISETUJUI</div><div class="kpi-value">2.408</div></div>
+        <div class="kpi-card"><div class="kpi-label">DITOLAK</div><div class="kpi-value">120</div></div>
+      </div>
+
+      <div class="grid-main-side">
+        <div class="card">
+          <div class="section-title" style="font-size:14px;">Peta Cakupan Survey (% selesai per area)</div>
+          <div id="coverageMap"></div>
+        </div>
+        <div class="card">
+          <div class="section-title" style="font-size:14px;">Jumlah Data per Surveyor</div>
+          <div id="surveyorBars"></div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-top:16px;">
+        <div class="section-title" style="font-size:14px;">Jumlah Data Masuk per Hari</div>
+        <div class="bar-chart" id="dailyBars"></div>
+      </div>
+
+      <div class="section-title" style="margin-top:20px;">Progres per Area</div>
+      <div class="card table-wrap">
+        <table>
+          <thead><tr><th>AREA</th><th>SURVEYOR</th><th>TARGET</th><th>% SELESAI</th><th>UPDATE TERAKHIR</th></tr></thead>
+          <tbody id="areaBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
+<script src="shared/data.js"></script>
+<script src="shared/shell.js"></script>
+<script src="shared/app.js"></script>
+<script>
+  Shell.mount({ active: "progres-survey", breadcrumb: "Dashboard / Progres Survey" });
+
+  // ---------- Peta Cakupan Survey ----------
+  const map = L.map("coverageMap", { scrollWheelZoom: false }).setView([-6.8970, 107.6180], 12);
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { attribution: "© OpenStreetMap contributors", maxZoom: 19 }).addTo(map);
+  function coverageColor(pct) {
+    if (pct == null) return "#cbd5e1";
+    if (pct >= 80) return "#16a34a";
+    if (pct >= 50) return "#84cc16";
+    if (pct >= 25) return "#f59e0b";
+    return "#ef4444";
+  }
+  SIGAS_DATA.zones.forEach(z => {
+    if (!z.center) return;
+    const area = SIGAS_DATA.surveyAreas.find(a => a.zonaCode === z.code);
+    const pct = area ? area.progres : null;
+    const circle = L.circle(z.center, { radius: z.radius, color: coverageColor(pct), weight: 2, fillColor: coverageColor(pct), fillOpacity: 0.35 }).addTo(map);
+    circle.bindTooltip(`${z.name}${pct != null ? ' — ' + pct + '% selesai' : ' — belum ada data survey'}`, { permanent: true, direction: "center", opacity: 0.9 });
+  });
+
+  const maxSurveyor = Math.max(...SIGAS_DATA.surveyProgressPerSurveyor.map(s => s.value));
+  document.getElementById("surveyorBars").innerHTML = SIGAS_DATA.surveyProgressPerSurveyor.map(s => `
+    <div class="hbar-row"><span class="label">${s.name}</span>
+      <div class="hbar-track"><div class="hbar-fill" style="width:${(s.value/maxSurveyor*100).toFixed(0)}%;"></div></div>
+      <span class="hbar-value">${s.value}</span>
+    </div>`).join("");
+
+  const days = [{d:"28",v:62},{d:"29",v:95},{d:"30",v:70},{d:"31",v:88},{d:"1",v:128},{d:"2",v:118},{d:"3",v:102}];
+  const maxDay = Math.max(...days.map(d=>d.v));
+  document.getElementById("dailyBars").innerHTML = days.map(d => `
+    <div class="bar-col"><div class="bar" style="height:${(d.v/maxDay*100).toFixed(0)}%;"></div><div class="bar-label">${d.d}</div></div>
+  `).join("");
+
+  document.getElementById("areaBody").innerHTML = SIGAS_DATA.surveyAreas.map(a => `
+    <tr><td>${a.nama}</td><td>${a.surveyor}</td><td>${a.target}</td><td>${a.progres}%</td><td>03 Nov 2026</td></tr>
+  `).join("");
+</script>
+</body>
+</html>

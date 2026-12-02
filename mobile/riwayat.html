@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Riwayat Data — SIGAS Survey</title>
+<link rel="stylesheet" href="shared/styles.css">
+</head>
+<body>
+<div class="device-outer">
+  <div class="device">
+    <div class="screen">
+      <div class="status-bar" id="statusBar"></div>
+      <div class="app-header"><div class="title">Riwayat Data</div></div>
+      <div class="screen-body">
+        <div class="tabs-scroll" id="tabsRow"></div>
+        <div id="listBody"></div>
+      </div>
+      <div class="bottom-nav" id="bottomNav"></div>
+    </div>
+  </div>
+</div>
+<script src="shared/data.js"></script>
+<script src="shared/app.js"></script>
+<script>
+  renderStatusBar(); renderBottomNav("riwayat");
+
+  const TABS = [
+    { key: "draft", label: "Draft" }, { key: "menunggu", label: "Menunggu terkirim" },
+    { key: "terkirim", label: "Terkirim" }, { key: "ditolak", label: "Ditolak" }, { key: "disetujui", label: "Disetujui" },
+  ];
+  let activeTab = qs("tab") || "menunggu";
+
+  const ICONS = { pipa: "➖", wm: "⭕", reservoir: "🛢", booster: "⚙", valve: "◆", hydrant: "🚒", meter_induk: "◈", tekanan: "📈", debit: "💧", kebocoran: "💦", kerusakan: "⚠️", sambungan_mencurigakan: "❓", meter_rusak: "🚫" };
+
+  function render() {
+    document.getElementById("tabsRow").innerHTML = TABS.map(t => `
+      <button class="tab-chip ${t.key === activeTab ? 'active' : ''}" onclick="setTab('${t.key}')">${t.label}</button>
+    `).join("");
+
+    const items = Store.getEntries().filter(e => e.status === activeTab);
+    const body = document.getElementById("listBody");
+    if (!items.length) {
+      body.innerHTML = `<div class="empty-state"><div class="icon">🗂️</div><div class="title">Belum ada data di status ini</div></div>`;
+      return;
+    }
+    body.innerHTML = items.map(e => {
+      const canEdit = e.status === "draft" || e.status === "ditolak";
+      const nameGuess = e.fields.nama || e.fields.alatUkur || e.jenisLabel;
+      return `
+      <div class="list-item" style="cursor:pointer;" onclick="${canEdit ? `location.href='form.html?editId=${e.id}'` : `toast('Menampilkan detail (simulasi).','info')`}">
+        <div class="ic-box">${ICONS[e.jenis] || "📄"}</div>
+        <div class="main">
+          <div class="t1">${e.jenisLabel} ${e.panjang ? '· ' + e.panjang + ' m' : nameGuess !== e.jenisLabel ? '· ' + nameGuess : ''}</div>
+          <div class="t2">${e.waktu}</div>
+        </div>
+        ${badgeForStatus(e.status)}
+      </div>`;
+    }).join("");
+  }
+  window.setTab = (k) => { activeTab = k; render(); };
+  render();
+</script>
+</body>
+</html>

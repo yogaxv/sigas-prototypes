@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Masuk — SIGAS</title>
+<link rel="stylesheet" href="shared/styles.css">
+<style>
+  body { display: flex; align-items: center; justify-content: center; min-height: 100vh; }
+  .login-card { width: 400px; max-width: 90vw; background: #fff; border: 1px solid var(--border); border-radius: 8px; padding: 32px; text-align: center; }
+  .login-logo { width: 48px; height: 48px; border-radius: 12px; background: var(--navy); color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 20px; margin: 0 auto 16px; }
+  .login-title { font-size: 22px; font-weight: 700; margin-bottom: 6px; }
+  .login-sub { font-size: 12px; color: var(--slate); margin-bottom: 28px; }
+  .login-card form { text-align: left; }
+  .login-error { display:none; background:#fee2e2; color:#991b1b; font-size:12px; border-radius:6px; padding:8px 12px; margin-bottom:16px; }
+  .forgot-link { display: block; text-align: center; margin-top: 16px; font-size: 12px; font-weight: 500; color: var(--link); }
+</style>
+</head>
+<body>
+
+  <div class="login-card">
+    <div class="login-logo">S</div>
+    <div class="login-title">SIGAS</div>
+    <div class="login-sub">Sistem Informasi GIS Jaringan SPAM/RPAM</div>
+
+    <div class="login-error" id="loginError">Email/username atau password salah. (Gunakan data apa saja untuk demo ini.)</div>
+
+    <form id="loginForm">
+      <div class="field">
+        <label>Email / Username</label>
+        <input type="text" id="loginUser" placeholder="admin@sigas.id">
+      </div>
+      <div class="field" style="margin-bottom:20px;">
+        <label>Password</label>
+        <input type="password" id="loginPass" placeholder="••••••••">
+      </div>
+      <button type="submit" class="btn btn-primary" style="width:100%;">Masuk</button>
+    </form>
+    <a href="#" class="forgot-link" onclick="alert('Simulasi: tautan reset password akan dikirim ke email.'); return false;">Lupa password?</a>
+  </div>
+
+  <script>
+    document.getElementById("loginForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      // Prototype: any input logs in.
+      window.location.href = "peta-gis.html";
+    });
+  </script>
+</body>
+</html>

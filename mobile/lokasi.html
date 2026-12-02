@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Tentukan Lokasi — SIGAS Survey</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="stylesheet" href="shared/styles.css">
+</head>
+<body>
+<div class="device-outer">
+  <div class="device">
+    <div class="screen">
+      <div class="status-bar" id="statusBar"></div>
+      <div class="app-header">
+        <div class="back" onclick="history.back()">←</div>
+        <div class="title" id="pageTitle">Tentukan Lokasi</div>
+      </div>
+      <div class="map-wrap">
+        <div id="mmap"></div>
+        <div id="crosshairWrap" class="center-crosshair">📍</div>
+        <div class="accuracy-chip" id="accChip"></div>
+        <div class="line-length-chip" id="lenChip" style="display:none;"></div>
+        <div class="fab-col" id="gpsFabCol">
+          <div class="fab" id="gpsFab" title="Pakai lokasi GPS">🛰️</div>
+        </div>
+      </div>
+      <div class="sticky-bottom-bar" id="bottomBar"></div>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
+<script src="shared/data.js"></script>
+<script src="shared/app.js"></script>
+<script>
+  renderStatusBar();
+  const jenisKey = qs("jenis"); const geometri = qs("geometri"); const areaId = qs("area");
+  const jenis = findJenis(jenisKey);
+  document.getElementById("pageTitle").textContent = `Lokasi — ${jenis ? jenis.label : ""}`;
+
+  const map = L.map("mmap", { zoomControl: false }).setView(MAP_CENTER, 17);
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { attribution: "© OpenStreetMap contributors", maxZoom: 19 }).addTo(map);
+
+  // thin reference layer for snapping context
+  const snapTargets = [];
+  EXISTING_ASSETS.points.forEach(p => snapTargets.push([p.lat, p.lng]));
+  EXISTING_ASSETS.pipes.forEach(p => p.coords.forEach(c => snapTargets.push(c)));
+  EXISTING_ASSETS.pipes.forEach(p => L.polyline(p.coords, { color: "#94a3b8", weight: 2 }).addTo(map));
+  EXISTING_ASSETS.points.forEach(p => L.circleMarker([p.lat, p.lng], { radius: 6, color: "#94a3b8", fillColor: "#94a3b8", fillOpacity: 1 }).addTo(map));
+
+  function trySnap(latlng) {
+    const pt = map.latLngToContainerPoint(latlng);
+    for (const c of snapTargets) {
+      const tp = map.latLngToContainerPoint(c);
+      if (pt.distanceTo(tp) < 18) return L.latLng(c[0], c[1]); // ~3m visually at this zoom
+    }
+    return latlng;
+  }
+
+  if (geometri === "titik") {
+    // ---------- POINT MODE ----------
+    let accuracy = 14;
+    function renderAcc() {
+      const good = accuracy <= 10;
+      document.getElementById("accChip").textContent = `📍 Akurasi ±${accuracy} m`;
+      document.getElementById("accChip").style.background = good ? "rgba(22,101,52,.9)" : "rgba(146,64,14,.9)";
+      document.getElementById("nextBtn").disabled = !good;
+      document.getElementById("accHint").textContent = good ? "Akurasi cukup baik, silakan lanjut." : "Akurasi belum cukup baik (perlu ≤ 10 m). Coba \"Pakai lokasi GPS saya\" lagi atau geser peta.";
+    }
+    document.getElementById("gpsFab").addEventListener("click", () => {
+      accuracy = Math.floor(Math.random() * 6) + 3; // 3-8m, simulate GPS lock
+      map.panTo(MAP_CENTER);
+      renderAcc();
+      toast("Lokasi GPS diperbarui.", "success");
+    });
+
+    document.getElementById("bottomBar").innerHTML = `
+      <div style="flex:1;">
+        <button class="btn btn-secondary" style="margin-bottom:4px;" id="useGpsBtn">📍 Pakai lokasi GPS saya</button>
+        <div style="font-size:11px;color:var(--slate);" id="accHint"></div>
+      </div>
+    `;
+    document.getElementById("bottomBar").style.flexDirection = "column";
+    document.getElementById("bottomBar").insertAdjacentHTML("beforeend", `<button class="btn btn-primary" id="nextBtn" style="margin-top:10px;">Lanjut</button>`);
+    document.getElementById("useGpsBtn").addEventListener("click", () => document.getElementById("gpsFab").click());
+    renderAcc();
+
+    document.getElementById("nextBtn").addEventListener("click", () => {
+      const center = trySnap(map.getCenter());
+      sessionStorage.setItem("sigas_pending_location", JSON.stringify({ geometri: "titik", lat: center.lat, lng: center.lng }));
+      window.location.href = `form.html?jenis=${jenisKey}&geometri=titik&area=${areaId}`;
+    });
+    document.getElementById("gpsFabCol").style.display = "none"; // using inline button instead
+  } else {
+    // ---------- LINE MODE ----------
+    document.getElementById("crosshairWrap").style.display = "none";
+    document.getElementById("lenChip").style.display = "block";
+    let points = [];
+    let line = null;
+    const vertexMarkers = [];
+
+    function totalLength() {
+      let d = 0;
+      for (let i = 1; i < points.length; i++) d += points[i-1].distanceTo(points[i]);
+      return d;
+    }
+    function render() {
+      if (line) map.removeLayer(line);
+      if (points.length > 1) { line = L.polyline(points, { color: "#0369a1", weight: 4 }).addTo(map); }
+      document.getElementById("lenChip").textContent = `Panjang: ${Math.round(totalLength())} m`;
+      document.getElementById("doneBtn").disabled = points.length < 2;
+      document.getElementById("undoBtn").disabled = points.length === 0;
+      document.getElementById("clearBtn").disabled = points.length === 0;
+    }
+    function addPoint(latlng) {
+      const snapped = trySnap(latlng);
+      points.push(snapped);
+      const m = L.circleMarker(snapped, { radius: 5, color: "#fff", weight: 2, fillColor: "#0369a1", fillOpacity: 1 }).addTo(map);
+      vertexMarkers.push(m);
+      render();
+    }
+    map.on("click", (e) => addPoint(e.latlng));
+    document.getElementById("gpsFab").addEventListener("click", () => {
+      const jitter = () => (Math.random() - 0.5) * 0.0006;
+      addPoint(L.latLng(map.getCenter().lat + jitter(), map.getCenter().lng + jitter()));
+      toast("Titik ditambahkan dari posisi GPS.", "success");
+    });
+
+    document.getElementById("bottomBar").innerHTML = `
+      <button class="btn btn-secondary btn-sm" id="undoBtn" disabled>↶ Undo</button>
+      <button class="btn btn-secondary btn-sm" id="clearBtn" disabled>🗑 Hapus semua</button>
+      <button class="btn btn-primary" id="doneBtn" disabled style="flex:1;">Selesai</button>
+    `;
+    document.getElementById("undoBtn").addEventListener("click", () => {
+      points.pop();
+      const m = vertexMarkers.pop(); if (m) map.removeLayer(m);
+      render();
+    });
+    document.getElementById("clearBtn").addEventListener("click", () => {
+      points = []; vertexMarkers.forEach(m => map.removeLayer(m)); vertexMarkers.length = 0;
+      render();
+    });
+    document.getElementById("doneBtn").addEventListener("click", () => {
+      sessionStorage.setItem("sigas_pending_location", JSON.stringify({
+        geometri: "garis", coords: points.map(p => [p.lat, p.lng]), panjang: Math.round(totalLength()),
+      }));
+      window.location.href = `form.html?jenis=${jenisKey}&geometri=garis&area=${areaId}`;
+    });
+    render();
+    document.getElementById("accChip").textContent = "Ketuk peta untuk menambah titik sudut pipa";
+    document.getElementById("accChip").style.background = "rgba(15,23,42,.85)";
+  }
+</script>
+</body>
+</html>

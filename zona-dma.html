@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Zona/DMA — SIGAS</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="stylesheet" href="shared/styles.css">
+<style>
+  #zoneMap { height: 280px; border-radius: 6px; }
+</style>
+</head>
+<body>
+<div class="app-shell">
+  <div class="sidebar" id="sidebar-root"></div>
+  <div class="main-col">
+    <div class="header" id="header-root"></div>
+    <div class="content">
+      <div class="table-toolbar">
+        <div class="tabs" style="border-bottom:none;margin-bottom:0;">
+          <button class="tab-btn active">Zona / DMA</button>
+        </div>
+        <button class="btn btn-primary" onclick="openModal('addZoneModal')">+ Tambah Zona</button>
+      </div>
+
+      <div class="card" style="margin-bottom:20px;">
+        <div class="section-title" style="font-size:14px;">Peta Zona/DMA</div>
+        <div id="zoneMap"></div>
+      </div>
+
+      <div class="section-title">Daftar Zona/DMA</div>
+      <div class="card table-wrap">
+        <table>
+          <thead><tr><th>NAMA ZONA</th><th>KODE</th><th>LUAS (HA)</th><th>METER INDUK TERKAIT</th></tr></thead>
+          <tbody id="zoneBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="addZoneModal">
+  <div class="modal-box">
+    <div class="modal-title">Tambah Zona/DMA</div>
+    <div class="modal-text">Gambar poligon area di peta, atau import dari file (SHP/GeoJSON).</div>
+    <div class="field"><label>Nama Zona</label><input type="text" placeholder="Zona G - Teratai"></div>
+    <div class="field"><label>Kode</label><input type="text" placeholder="ZA-07"></div>
+    <div class="modal-actions">
+      <button class="btn btn-secondary" onclick="closeModal('addZoneModal')">Batal</button>
+      <button class="btn btn-primary" onclick="closeModal('addZoneModal'); Shell.toast('Zona baru ditambahkan (simulasi).','success')">Simpan</button>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
+<script src="shared/data.js"></script>
+<script src="shared/shell.js"></script>
+<script src="shared/app.js"></script>
+<script>
+  Shell.mount({ active: "zona-dma", breadcrumb: "Peta & Data / Zona/DMA" });
+
+  const map = L.map("zoneMap", { scrollWheelZoom: false }).setView([-6.8970, 107.6180], 13);
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { attribution: "© OpenStreetMap contributors", maxZoom: 19 }).addTo(map);
+
+  const zoneCircles = {};
+  SIGAS_DATA.zones.forEach(z => {
+    if (!z.center) return;
+    const circle = L.circle(z.center, { radius: z.radius, color: z.color, weight: 2, fillColor: z.color, fillOpacity: 0.25 }).addTo(map);
+    circle.bindTooltip(z.name, { permanent: true, direction: "center", opacity: 0.9 });
+    circle.on("click", () => map.fitBounds(circle.getBounds()));
+    zoneCircles[z.code] = circle;
+  });
+
+  document.getElementById("zoneBody").innerHTML = SIGAS_DATA.zones.map(z => `
+    <tr style="cursor:pointer;" onclick="focusZone('${z.code}')">
+      <td>${z.name}</td><td>${z.code}</td><td>${z.luas}</td><td>${z.meterInduk === "—" ? '<span style="color:var(--slate);">Belum ada meter zona</span>' : z.meterInduk}</td>
+    </tr>
+  `).join("");
+
+  window.focusZone = (code) => {
+    const circle = zoneCircles[code];
+    if (circle) { map.fitBounds(circle.getBounds(), { maxZoom: 15 }); circle.openTooltip(); }
+    document.getElementById("zoneMap").scrollIntoView({ behavior: "smooth", block: "center" });
+  };
+</script>
+</body>
+</html>

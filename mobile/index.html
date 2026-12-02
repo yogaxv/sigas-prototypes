@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Masuk — SIGAS Survey</title>
+<link rel="stylesheet" href="shared/styles.css">
+<style>
+  .login-screen { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; padding: 32px 28px; }
+  .logo { width: 64px; height: 64px; border-radius: 16px; background: var(--navy); color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 26px; margin-bottom: 16px; }
+  .app-title { font-size: 22px; font-weight: 700; }
+  .app-sub { font-size: 12px; color: var(--slate); margin-bottom: 32px; text-align: center; }
+  .login-form { width: 100%; }
+</style>
+</head>
+<body>
+<div class="device-outer">
+  <div class="device">
+    <div class="screen login-screen">
+      <div class="logo">S</div>
+      <div class="app-title">SIGAS Survey</div>
+      <div class="app-sub">Aplikasi survey lapangan untuk surveyor</div>
+      <form class="login-form" id="loginForm">
+        <div class="field">
+          <label>Username</label>
+          <input type="text" placeholder="budi.s@sigas.id" value="budi.s@sigas.id">
+        </div>
+        <div class="field">
+          <label>Password</label>
+          <input type="password" placeholder="••••••••" value="12345678">
+        </div>
+        <button type="submit" class="btn btn-primary">Masuk</button>
+      </form>
+      <div style="font-size:11px;color:var(--slate);margin-top:20px;text-align:center;">Setelah login pertama, sesi tetap aktif saat offline.</div>
+    </div>
+  </div>
+</div>
+<script src="shared/data.js"></script>
+<script src="shared/app.js"></script>
+<script>
+  document.getElementById("loginForm").addEventListener("submit", (e) => {
+    e.preventDefault();
+    Store.setOnline(true);
+    window.location.href = "tugas.html";
+  });
+</script>
+</body>
+</html>

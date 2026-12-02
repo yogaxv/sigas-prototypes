@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Validasi Data Survey — SIGAS</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="stylesheet" href="shared/styles.css">
+<style>
+  .validasi-wrap { display: grid; grid-template-columns: 40% 60%; gap: 16px; height: calc(100vh - var(--header-h) - 48px); }
+  .queue-list { overflow-y: auto; }
+  .queue-item { padding: 12px; border-radius: 6px; cursor: pointer; margin-bottom: 4px; }
+  .queue-item:hover { background: var(--divider); }
+  .queue-item.selected { background: var(--blue-bg); }
+  .queue-item .title { font-weight: 500; font-size: 13px; }
+  .queue-item .sub { font-size: 12px; color: var(--slate); margin-top: 2px; }
+  .queue-item .check { margin-right: 8px; }
+  #detailMap { height: 160px; border-radius: 6px; margin-bottom: 16px; }
+</style>
+</head>
+<body>
+<div class="app-shell">
+  <div class="sidebar" id="sidebar-root"></div>
+  <div class="main-col">
+    <div class="header" id="header-root"></div>
+    <div class="content">
+      <div class="validasi-wrap">
+        <div class="card queue-list">
+          <div class="table-toolbar">
+            <strong id="queueCount">Menunggu Validasi (0)</strong>
+          </div>
+          <div class="input-row2" style="grid-template-columns:1fr 1fr 1fr;margin-bottom:12px;">
+            <select><option>Jenis: Semua</option></select>
+            <select><option>Area: Semua</option></select>
+            <select><option>Surveyor: Semua</option></select>
+          </div>
+          <hr class="divider-soft">
+          <div id="queueItems" style="margin-top:8px;"></div>
+        </div>
+
+        <div class="card" id="detailPane" style="overflow-y:auto;"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
+<script src="shared/data.js"></script>
+<script src="shared/shell.js"></script>
+<script src="shared/app.js"></script>
+<script>
+  Shell.mount({ active: "validasi", breadcrumb: "Peta & Data / Validasi Data Survey" });
+
+  const queue = SIGAS_DATA.validationQueue.map(q => ({ ...q, state: "pending" }));
+  let selectedIdx = 0;
+
+  function renderQueue() {
+    const pending = queue.filter(q => q.state === "pending");
+    document.getElementById("queueCount").textContent = `Menunggu Validasi (${pending.length})`;
+    document.getElementById("queueItems").innerHTML = queue.map((q, i) => {
+      if (q.state !== "pending") return "";
+      return `
+      <div class="queue-item ${i === selectedIdx ? 'selected' : ''}" onclick="selectItem(${i})">
+        <div class="title">${q.jenis} — ${q.id}</div>
+        <div class="sub">${q.zona} · ${q.surveyor} · ${q.tanggal}</div>
+      </div>`;
+    }).join("") || `<div class="empty-state"><div class="icon">✅</div><div class="title">Semua data sudah divalidasi</div></div>`;
+  }
+
+  function renderDetail() {
+    const item = queue[selectedIdx];
+    const pane = document.getElementById("detailPane");
+    if (!item || item.state !== "pending") {
+      pane.innerHTML = `<div class="empty-state"><div class="icon">🗂</div><div class="title">Pilih data di daftar kiri</div></div>`;
+      return;
+    }
+    pane.innerHTML = `
+      <div class="section-title" style="margin-bottom:4px;">${item.jenis} — ${item.id}</div>
+      <div style="margin-bottom:16px;">${badgeHtml("Menunggu validasi")}</div>
+      <div id="detailMap"></div>
+      ${item.warnings.length ? `<div class="alert-box">${item.warnings.map(w => `<div>⚠ ${w}</div>`).join("")}</div>` : ""}
+      <div class="input-row2" style="margin-bottom:16px;">
+        ${Object.entries(item.attrs).map(([k,v]) => `
+          <div><div style="font-size:11px;color:var(--slate-light);margin-bottom:2px;">${k}</div><div style="font-weight:500;">${v}</div></div>
+        `).join("")}
+      </div>
+      <div style="font-size:13px;font-weight:600;margin-bottom:8px;">Foto</div>
+      <div class="photo-grid" style="max-width:300px;margin-bottom:20px;">
+        <div class="ph"></div><div class="ph"></div><div class="ph"></div>
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;border-top:1px solid var(--border);padding-top:16px;">
+        <div style="display:flex;gap:8px;">
+          <button class="btn btn-secondary btn-sm" onclick="navItem(-1)">Sebelumnya</button>
+          <button class="btn btn-secondary btn-sm" onclick="navItem(1)">Berikutnya</button>
+        </div>
+        <div style="display:flex;gap:8px;">
+          <button class="btn btn-danger-ghost btn-sm" onclick="rejectItem(${selectedIdx})">Tolak</button>
+          <button class="btn btn-secondary btn-sm" onclick="editItem('${item.id}', '${item.jenis}')">Edit lalu setujui</button>
+          <button class="btn btn-primary btn-sm" onclick="approveItem(${selectedIdx})">Setujui</button>
+        </div>
+      </div>
+    `;
+    initDetailMap(item);
+  }
+
+  let detailMapInstance = null;
+  function initDetailMap(item) {
+    if (detailMapInstance) { detailMapInstance.remove(); detailMapInstance = null; }
+    const el = document.getElementById("detailMap");
+    if (!el) return;
+    const map = L.map(el, { zoomControl: false, scrollWheelZoom: false, dragging: false });
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { attribution: "© OpenStreetMap contributors", maxZoom: 19 }).addTo(map);
+    if (item.coords) {
+      const line = L.polyline(item.coords, { color: "#0369a1", weight: 4 }).addTo(map);
+      map.fitBounds(line.getBounds(), { padding: [20, 20], maxZoom: 17 });
+    } else if (item.lat != null) {
+      L.circleMarker([item.lat, item.lng], { radius: 9, color: "#fff", weight: 2, fillColor: "#0369a1", fillOpacity: 1 }).addTo(map);
+      map.setView([item.lat, item.lng], 17);
+    } else {
+      map.setView([-6.8970, 107.6180], 14);
+    }
+    detailMapInstance = map;
+  }
+
+  window.selectItem = (i) => { selectedIdx = i; renderQueue(); renderDetail(); };
+  window.navItem = (dir) => {
+    const pendingIdx = queue.map((q,i)=>q.state==='pending'?i:null).filter(x=>x!==null);
+    const pos = pendingIdx.indexOf(selectedIdx);
+    const nextPos = Math.min(Math.max(pos + dir, 0), pendingIdx.length - 1);
+    selectedIdx = pendingIdx[nextPos] ?? selectedIdx;
+    renderQueue(); renderDetail();
+  };
+  window.approveItem = (i) => {
+    queue[i].state = "approved";
+    Shell.toast(`${queue[i].id} disetujui.`, "success");
+    selectedIdx = queue.findIndex(q => q.state === "pending");
+    renderQueue(); renderDetail();
+  };
+  window.rejectItem = (i) => {
+    const reason = prompt("Alasan penolakan (wajib diisi, akan dikirim ke surveyor):");
+    if (!reason) return;
+    queue[i].state = "rejected";
+    Shell.toast(`${queue[i].id} ditolak — dikirim ke surveyor.`, "error");
+    selectedIdx = queue.findIndex(q => q.state === "pending");
+    renderQueue(); renderDetail();
+  };
+  window.editItem = (id, jenis) => {
+    const kindMap = { Pipa: "pipa", WM: "wm", Valve: "valve", Temuan: "pipa" };
+    window.location.href = `edit-aset.html?id=${encodeURIComponent(id)}&kind=${kindMap[jenis] || "pipa"}`;
+  };
+
+  renderQueue();
+  renderDetail();
+</script>
+</body>
+</html>

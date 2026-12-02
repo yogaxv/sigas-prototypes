@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Form Builder — SIGAS</title>
+<link rel="stylesheet" href="shared/styles.css">
+<style>
+  .fb-columns { display: grid; grid-template-columns: 220px 1fr 280px; gap: 16px; }
+  .palette-item { padding: 10px 12px; border: 1px solid var(--border); border-radius: 6px; margin-bottom: 8px; font-size: 13px; cursor: grab; background:#fff; }
+  .form-field-row { padding: 12px 14px; border: 1px solid var(--border); border-radius: 6px; margin-bottom: 8px; cursor: pointer; background: #fff; }
+  .form-field-row.active { border-color: var(--navy); box-shadow: 0 0 0 1px var(--navy); }
+  .form-field-row .lbl { font-weight: 600; font-size: 13px; }
+  .form-field-row .sub { font-size: 12px; color: var(--slate); }
+  .phone-frame { width: 260px; margin: 0 auto; border: 8px solid var(--navy); border-radius: 24px; padding: 16px 12px; background: #fff; max-height: 70vh; overflow-y: auto; }
+</style>
+</head>
+<body>
+<div class="app-shell">
+  <div class="sidebar" id="sidebar-root"></div>
+  <div class="main-col">
+    <div class="header" id="header-root"></div>
+    <div class="content">
+
+      <!-- List view -->
+      <div id="listView">
+        <div class="table-toolbar">
+          <strong style="font-size:16px;">Daftar Form</strong>
+          <button class="btn btn-primary" onclick="showEditor()">+ Buat Form Baru</button>
+        </div>
+        <div class="card table-wrap">
+          <table>
+            <thead><tr><th>NAMA FORM</th><th>JENIS DATA</th><th>GEOMETRI</th><th>VERSI AKTIF</th><th>STATUS</th><th>UPDATE</th><th></th></tr></thead>
+            <tbody id="formListBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Editor view -->
+      <div id="editorView" style="display:none;">
+        <div class="table-toolbar">
+          <div>
+            <div style="display:flex;align-items:center;gap:10px;">
+              <h1 style="font-size:20px;font-weight:700;margin:0;">Form Survey Pipa Distribusi</h1>
+              <span class="badge badge-gray">Draft</span>
+            </div>
+            <div style="font-size:12px;color:var(--slate);">Versi 3 · Terakhir diubah 03 Nov 2026</div>
+          </div>
+          <div style="display:flex;gap:10px;">
+            <button class="btn btn-secondary" onclick="hideEditor()">← Daftar Form</button>
+            <button class="btn btn-secondary" onclick="openModal('previewModal')">Pratinjau</button>
+            <button class="btn btn-primary" onclick="publishForm()">Terbitkan</button>
+          </div>
+        </div>
+
+        <div class="fb-columns">
+          <div class="card">
+            <div class="section-title" style="font-size:13px;">Palet Field</div>
+            <div class="palette-item">Teks</div>
+            <div class="palette-item">Angka</div>
+            <div class="palette-item">Dropdown</div>
+            <div class="palette-item">Pilihan ganda</div>
+            <div class="palette-item">Tanggal</div>
+            <div class="palette-item">Foto</div>
+            <div class="palette-item">Catatan panjang</div>
+            <div class="palette-item">Judul bagian</div>
+            <div class="hint">Klik field di palet untuk menambah ke form (simulasi drag & drop).</div>
+          </div>
+
+          <div class="card">
+            <div class="section-title" style="font-size:13px;">Susunan Form</div>
+            <div id="formFieldsList"></div>
+          </div>
+
+          <div class="card" id="propertiesPanel">
+            <div class="section-title" style="font-size:13px;">Properti Field</div>
+            <div id="propertiesBody"></div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="previewModal">
+  <div class="modal-box" style="width:300px;">
+    <div class="modal-title" style="text-align:center;">Pratinjau Form</div>
+    <div class="phone-frame" id="phonePreview"></div>
+    <div class="modal-actions" style="margin-top:16px;"><button class="btn btn-secondary" onclick="closeModal('previewModal')">Tutup</button></div>
+  </div>
+</div>
+
+<script src="shared/data.js"></script>
+<script src="shared/shell.js"></script>
+<script src="shared/app.js"></script>
+<script>
+  Shell.mount({ active: "form-builder", breadcrumb: "Survey / Form Builder" });
+
+  document.getElementById("formListBody").innerHTML = SIGAS_DATA.formBuilderForms.map(f => `
+    <tr onclick="showEditor()" style="cursor:pointer;">
+      <td>${f.nama}</td><td>${f.jenis}</td><td>${f.geometri}</td><td>v${f.versi}</td><td>${badgeHtml(f.status)}</td><td>${f.update}</td>
+      <td><a href="#" style="color:var(--link);" onclick="event.stopPropagation();">Buka</a></td>
+    </tr>`).join("");
+
+  let fields = JSON.parse(JSON.stringify(SIGAS_DATA.formFields));
+  let activeIdx = fields.findIndex(f => f.active) >= 0 ? fields.findIndex(f => f.active) : 0;
+
+  function renderFields() {
+    document.getElementById("formFieldsList").innerHTML = fields.map((f, i) => `
+      <div class="form-field-row ${i === activeIdx ? 'active' : ''}" onclick="selectField(${i})">
+        <div class="lbl">${f.label}</div><div class="sub">${f.sub}</div>
+      </div>`).join("");
+    renderProperties();
+  }
+  function renderProperties() {
+    const f = fields[activeIdx];
+    document.getElementById("propertiesBody").innerHTML = `
+      <div class="field"><label>Label</label><input type="text" value="${f.label.replace(' *','')}"></div>
+      <div class="field checkbox-row"><input type="checkbox" ${f.label.includes('*') ? 'checked' : ''}> <label style="margin:0;">Wajib diisi</label></div>
+      <div class="field"><label>Petunjuk isian</label><input type="text" placeholder="Contoh: PIP-0001"></div>
+      <div class="field"><label>Pemetaan atribut sistem</label><input type="text" value="pipa.${f.label.toLowerCase().replace(/[^a-z]/g,'_')}"></div>
+      <div class="field checkbox-row"><input type="checkbox"> <label style="margin:0;">Field kondisional</label></div>
+      <div class="hint">Tampil jika field lain bernilai tertentu</div>
+    `;
+  }
+  window.selectField = (i) => { activeIdx = i; renderFields(); };
+  document.querySelectorAll(".palette-item").forEach(item => {
+    item.addEventListener("click", () => {
+      fields.push({ label: item.textContent, sub: "Field baru", type: "custom" });
+      activeIdx = fields.length - 1;
+      renderFields();
+      Shell.toast(`Field "${item.textContent}" ditambahkan ke form.`, "success");
+    });
+  });
+
+  window.showEditor = () => { document.getElementById("listView").style.display = "none"; document.getElementById("editorView").style.display = "block"; renderFields(); };
+  window.hideEditor = () => { document.getElementById("editorView").style.display = "none"; document.getElementById("listView").style.display = "block"; };
+  window.publishForm = () => { Shell.toast("Form berhasil diterbitkan sebagai versi 4.", "success"); };
+
+  function renderPhonePreview() {
+    document.getElementById("phonePreview").innerHTML = fields.map(f => {
+      if (f.type === "section") return `<div style="font-weight:700;font-size:13px;margin:10px 0 4px;">${f.label}</div>`;
+      return `<div class="field" style="margin-bottom:10px;"><label style="font-size:11px;">${f.label}</label>
+        ${f.type === 'dropdown' ? '<select><option>Pilih...</option></select>' : f.type === 'foto' ? '<div class="ph" style="height:50px;"></div>' : '<input type="text" placeholder="">'}
+      </div>`;
+    }).join("");
+  }
+  document.getElementById("previewModal").addEventListener("transitionend", renderPhonePreview);
+  const origOpenModal = openModal;
+  window.openModal = (id) => { origOpenModal(id); if (id === "previewModal") renderPhonePreview(); };
+</script>
+</body>
+</html>

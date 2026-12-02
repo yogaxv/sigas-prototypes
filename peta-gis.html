@@ -1,0 +1,477 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Peta GIS Jaringan — SIGAS</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="stylesheet" href="shared/styles.css">
+<style>
+  body { overflow: hidden; }
+  .leaflet-popup-content { font-size: 12px; }
+  .measure-result {
+    position: absolute; top: 84px; right: 20px; z-index: 28; background: #0f172a; color: #fff;
+    padding: 10px 14px; border-radius: 8px; font-size: 13px; display: none;
+  }
+  .search-hint { font-size: 11px; color: var(--slate); margin-left: 8px; }
+</style>
+</head>
+<body>
+
+<div class="map-page-wrap">
+  <div id="leaflet-map"></div>
+
+  <!-- Header -->
+  <div class="map-header">
+    <button class="icon-btn" id="menuBtn" title="Menu" style="background:var(--gray-bg);">☰</button>
+    <div class="logo-chip">S</div>
+    <div class="app-name">SIGAS</div>
+    <input class="map-search" placeholder="Cari no. meter, nama aset, alamat" id="mapSearch">
+    <div style="flex:1;"></div>
+    <button class="btn btn-secondary btn-sm" id="editModeBtn">✏️ Mode Edit</button>
+    <div class="header-right" style="margin-left:4px;">
+      <button class="icon-btn" id="notifBtn" title="Notifikasi">🔔<span class="notif-badge">7</span></button>
+      <div style="position:relative;">
+        <div class="profile-chip" id="profileChip">
+          <div class="avatar-circle">A</div>
+          <span class="chev">▾</span>
+        </div>
+        <div class="profile-menu" id="profileMenu">
+          <a href="profil.html">Profil Saya</a>
+          <a href="index.html">Keluar</a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Edit mode bar -->
+  <div class="map-edit-bar" id="editBar">
+    <div class="tools">
+      <button data-tool="titik">+ Tambah titik</button>
+      <button data-tool="pipa">／ Gambar pipa</button>
+      <button data-tool="geometri">◇ Ubah geometri</button>
+      <button data-tool="potong">✂ Potong/sambung</button>
+      <button data-tool="hapus">🗑 Hapus</button>
+    </div>
+    <div class="tools">
+      <button id="editCancelBtn">Batal</button>
+      <button id="editSaveBtn" style="background:#fff;color:#0369a1;">Simpan</button>
+    </div>
+  </div>
+
+  <!-- Filter panel -->
+  <div class="map-floating-panel panel-filter">
+    <div style="font-weight:600;font-size:13px;margin-bottom:10px;">Filter</div>
+    <div class="field" style="margin-bottom:10px;">
+      <select id="filterZona">
+        <option value="">Zona: Semua</option>
+      </select>
+    </div>
+    <div class="field" style="margin-bottom:10px;">
+      <select id="filterJenis">
+        <option value="">Jenis aset: Semua</option>
+        <option value="pipa">Pipa</option>
+        <option value="wm">Sambungan pelanggan / WM</option>
+        <option value="reservoir">Reservoir</option>
+        <option value="booster">Booster pump</option>
+        <option value="valve">Valve</option>
+        <option value="hydrant">Hydrant</option>
+        <option value="meter_induk">Meter induk</option>
+      </select>
+    </div>
+    <div class="field" style="margin-bottom:10px;">
+      <select id="filterStatus">
+        <option value="">Status data: Semua</option>
+        <option>Disetujui</option>
+        <option>Menunggu validasi</option>
+        <option>Ditolak</option>
+      </select>
+    </div>
+    <div class="field" style="margin-bottom:0;">
+      <select id="filterAkurasi">
+        <option value="">Akurasi: Semua</option>
+        <option>Survey GPS</option>
+        <option>As-built</option>
+        <option>Estimasi</option>
+      </select>
+    </div>
+    <button class="btn btn-secondary btn-sm" style="width:100%;margin-top:12px;" id="resetFilterBtn">Reset</button>
+  </div>
+
+  <!-- Layer panel -->
+  <div class="map-floating-panel panel-layers">
+    <div class="field" style="margin-bottom:0;">
+      <label style="font-size:11px;font-weight:600;color:var(--slate-light);">Mode warna pipa</label>
+      <select id="colorMode">
+        <option value="diameter">Diameter</option>
+        <option value="material">Material</option>
+        <option value="tahun">Tahun pasang</option>
+        <option value="akurasi">Tingkat akurasi</option>
+      </select>
+    </div>
+
+    <h4>Jaringan</h4>
+    <div class="layer-row">Pipa <label class="switch"><input type="checkbox" checked data-layer="pipa"><span class="track"></span></label></div>
+
+    <h4>Aset titik</h4>
+    <div class="layer-row">Sambungan pelanggan / WM <label class="switch"><input type="checkbox" checked data-layer="wm"><span class="track"></span></label></div>
+    <div class="layer-row">Reservoir <label class="switch"><input type="checkbox" checked data-layer="reservoir"><span class="track"></span></label></div>
+    <div class="layer-row">Booster pump <label class="switch"><input type="checkbox" checked data-layer="booster"><span class="track"></span></label></div>
+    <div class="layer-row">Valve <label class="switch"><input type="checkbox" checked data-layer="valve"><span class="track"></span></label></div>
+    <div class="layer-row">Hydrant <label class="switch"><input type="checkbox" checked data-layer="hydrant"><span class="track"></span></label></div>
+    <div class="layer-row">Meter induk <label class="switch"><input type="checkbox" checked data-layer="meter_induk"><span class="track"></span></label></div>
+
+    <h4>Pengukuran & temuan</h4>
+    <div class="layer-row">Temuan <label class="switch"><input type="checkbox" checked data-layer="temuan"><span class="track"></span></label></div>
+
+    <h4>Zona</h4>
+    <div class="layer-row">Batas Zona/DMA <label class="switch"><input type="checkbox" checked data-layer="zona"><span class="track"></span></label></div>
+
+    <h4>Basemap</h4>
+    <div class="layer-row">Citra satelit <label class="switch"><input type="checkbox" id="satelliteToggle"><span class="track"></span></label></div>
+  </div>
+
+  <!-- Legend -->
+  <div class="map-floating-panel panel-legend">
+    <div style="font-weight:600;font-size:12px;margin-bottom:8px;">Legenda — Diameter Pipa</div>
+    <div id="legendRows"></div>
+  </div>
+
+  <div class="map-controls">
+    <button id="zoomInBtn" title="Perbesar">+</button>
+    <button id="zoomOutBtn" title="Perkecil">–</button>
+    <button id="locateBtn" title="Lokasi saya">⌖</button>
+    <button id="measureBtn" title="Ukur jarak">📏</button>
+  </div>
+
+  <div class="measure-result" id="measureResult"></div>
+</div>
+
+<!-- Menu overlay (≡) -->
+<div class="nav-overlay" id="navOverlay">
+  <div class="nav-overlay-panel">
+    <div style="display:flex;justify-content:space-between;align-items:center;padding:0 20px 16px;border-bottom:1px solid var(--border);margin-bottom:12px;">
+      <strong>Menu</strong>
+      <button class="close-x" id="navCloseBtn" style="border:none;background:none;font-size:18px;cursor:pointer;">✕</button>
+    </div>
+    <div id="navOverlayContent" style="padding:0 20px;"></div>
+  </div>
+</div>
+
+<!-- Asset detail drawer -->
+<div class="drawer-backdrop" id="drawerBackdrop" onclick="AssetDrawer.close()"></div>
+<div class="drawer" id="assetDrawer">
+  <div class="drawer-header">
+    <button class="close-x" onclick="AssetDrawer.close()">✕</button>
+    <div class="kind" id="drawerKind">Pipa</div>
+    <div class="id" id="drawerId">—</div>
+    <div id="drawerBadges"></div>
+  </div>
+  <div style="padding:0 20px;border-bottom:1px solid var(--border);">
+    <div class="tabs" data-tabs="#drawerTabPanels" style="margin-bottom:0;border-bottom:none;">
+      <button class="tab-btn active" data-tab="info">Informasi</button>
+      <button class="tab-btn" data-tab="foto">Foto</button>
+      <button class="tab-btn" data-tab="riwayat">Riwayat</button>
+    </div>
+  </div>
+  <div class="drawer-body" id="drawerTabPanels">
+    <div data-tab-panel="info" class="tab-panel active">
+      <div id="drawerAttrs"></div>
+    </div>
+    <div data-tab-panel="foto" class="tab-panel">
+      <div class="photo-grid">
+        <div class="ph"></div><div class="ph"></div><div class="ph"></div>
+      </div>
+    </div>
+    <div data-tab-panel="riwayat" class="tab-panel">
+      <div class="history-item">
+        <div class="who">Budi Santoso · input data</div>
+        <div class="when">28 Okt 2026, 10:12</div>
+      </div>
+      <div class="history-item">
+        <div class="who">Admin SIGAS · validasi disetujui</div>
+        <div class="when">30 Okt 2026, 09:00</div>
+        <div class="change">Kondisi: Sedang → Baik</div>
+      </div>
+    </div>
+  </div>
+  <div class="drawer-footer">
+    <button class="btn btn-secondary btn-sm" onclick="AssetDrawer.zoomToCurrent()">Zoom ke Objek</button>
+    <button class="btn btn-primary btn-sm" onclick="AssetDrawer.editCurrent()">Edit</button>
+    <button class="btn btn-danger-ghost btn-sm" onclick="AssetDrawer.deleteCurrent()">Hapus</button>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
+<script src="shared/data.js"></script>
+<script src="shared/shell.js"></script>
+<script src="shared/app.js"></script>
+<script src="shared/drawer.js"></script>
+<script>
+  // ---------- Nav overlay (≡ menu) ----------
+  document.getElementById("navOverlayContent").innerHTML = SIGAS_NAV.map(g => `
+    <div class="nav-group">
+      <div class="nav-group-label">${g.group}</div>
+      ${g.items.map(it => `<a class="nav-item${it.key === 'peta-gis' ? ' active' : ''}" href="${it.href}">${it.label}</a>`).join("")}
+    </div>
+  `).join("");
+  const navOverlay = document.getElementById("navOverlay");
+  document.getElementById("menuBtn").addEventListener("click", () => navOverlay.classList.add("open"));
+  document.getElementById("navCloseBtn").addEventListener("click", () => navOverlay.classList.remove("open"));
+  navOverlay.addEventListener("click", (e) => { if (e.target === navOverlay) navOverlay.classList.remove("open"); });
+
+  // ---------- Profile chip ----------
+  const chip = document.getElementById("profileChip");
+  const menu = document.getElementById("profileMenu");
+  chip.addEventListener("click", (e) => { e.stopPropagation(); menu.classList.toggle("open"); });
+  document.addEventListener("click", () => menu.classList.remove("open"));
+  document.getElementById("notifBtn").addEventListener("click", () => Shell.toast("Belum ada notifikasi baru di prototype ini.", "info"));
+  document.getElementById("mapSearch").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") Shell.toast(`Pencarian "${e.target.value}" disimulasikan.`, "info");
+  });
+
+  // ---------- Filter options from data ----------
+  const zonaSelect = document.getElementById("filterZona");
+  SIGAS_DATA.zones.forEach(z => {
+    const opt = document.createElement("option");
+    opt.value = z.name; opt.textContent = z.name;
+    zonaSelect.appendChild(opt);
+  });
+
+  // ---------- Map setup ----------
+  const map = L.map("leaflet-map", { zoomControl: false }).setView([-6.8970, 107.6180], 14);
+  const osmLayer = L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    attribution: "© OpenStreetMap contributors", maxZoom: 19,
+  }).addTo(map);
+  const satLayer = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", {
+    attribution: "Esri World Imagery", maxZoom: 19,
+  });
+  document.getElementById("satelliteToggle").addEventListener("change", (e) => {
+    if (e.target.checked) { map.removeLayer(osmLayer); satLayer.addTo(map); }
+    else { map.removeLayer(satLayer); osmLayer.addTo(map); }
+  });
+
+  // ---------- Pipe styling ----------
+  function diameterClass(d) {
+    if (d <= 50) return 0; if (d <= 110) return 1; if (d <= 200) return 2; if (d <= 300) return 3; return 4;
+  }
+  const DIAM_WEIGHTS = [1, 2, 3, 4, 5];
+  const DIAM_COLORS = ["#93c5fd", "#3b82f6", "#1e3a8a", "#7c3aed", "#7f1d1d"];
+  const DIAM_LABELS = ["≤ 50 mm", "63–110 mm", "150–200 mm", "250–300 mm", "≥ 350 mm"];
+  const MATERIAL_COLORS = { PVC: "#0ea5e9", HDPE: "#7c3aed", GIP: "#f59e0b", DCIP: "#16a34a", Lainnya: "#64748b" };
+  const AKURASI_COLORS = { "Survey GPS": "#166534", "As-built": "#1e40af", "Estimasi": "#64748b" };
+  function tahunBucket(y) { if (y < 2000) return "<2000"; if (y <= 2010) return "2000-10"; if (y <= 2015) return "2010-15"; if (y <= 2020) return "2015-20"; return "2020+"; }
+  const TAHUN_COLORS = { "<2000": "#14532d", "2000-10": "#166534", "2010-15": "#22c55e", "2015-20": "#4ade80", "2020+": "#86efac" };
+
+  function pipeColor(p, mode) {
+    if (mode === "material") return MATERIAL_COLORS[p.material] || MATERIAL_COLORS.Lainnya;
+    if (mode === "tahun") return TAHUN_COLORS[tahunBucket(p.tahun)];
+    if (mode === "akurasi") return AKURASI_COLORS[p.akurasi];
+    return DIAM_COLORS[diameterClass(p.diameter)];
+  }
+
+  function renderLegend(mode) {
+    const el = document.getElementById("legendRows");
+    let rows;
+    if (mode === "material") rows = Object.entries(MATERIAL_COLORS).map(([k, c]) => [k, c]);
+    else if (mode === "tahun") rows = Object.entries(TAHUN_COLORS).map(([k, c]) => [k, c]);
+    else if (mode === "akurasi") rows = Object.entries(AKURASI_COLORS).map(([k, c]) => [k, c]);
+    else rows = DIAM_LABELS.map((l, i) => [l, DIAM_COLORS[i]]);
+    el.innerHTML = rows.map(([label, color]) => `
+      <div class="legend-row"><span class="legend-line" style="background:${color};"></span>${label}</div>
+    `).join("");
+  }
+  renderLegend("diameter");
+
+  // ---------- Layers ----------
+  const layerGroups = {
+    pipa: L.layerGroup().addTo(map),
+    wm: L.layerGroup().addTo(map),
+    reservoir: L.layerGroup().addTo(map),
+    booster: L.layerGroup().addTo(map),
+    valve: L.layerGroup().addTo(map),
+    hydrant: L.layerGroup().addTo(map),
+    meter_induk: L.layerGroup().addTo(map),
+    temuan: L.layerGroup().addTo(map),
+    zona: L.layerGroup().addTo(map),
+  };
+
+  const pipeLayers = {}; // id -> leaflet polyline
+  const pointLayers = {}; // id -> leaflet marker
+
+  function drawPipes(mode) {
+    layerGroups.pipa.clearLayers();
+    SIGAS_DATA.pipes.forEach(p => {
+      const line = L.polyline(p.coords, {
+        color: pipeColor(p, mode),
+        weight: DIAM_WEIGHTS[diameterClass(p.diameter)],
+        dashArray: p.akurasi === "Estimasi" ? "6 6" : null,
+      });
+      line.on("click", () => AssetDrawer.open(p.id, "pipa"));
+      line.bindTooltip(p.id, { sticky: true });
+      line.addTo(layerGroups.pipa);
+      pipeLayers[p.id] = line;
+    });
+  }
+  drawPipes("diameter");
+  document.getElementById("colorMode").addEventListener("change", (e) => {
+    drawPipes(e.target.value);
+    renderLegend(e.target.value);
+  });
+
+  const POINT_ICONS = {
+    wm: { shape: "circle", bg: "#0f172a" },
+    reservoir: { shape: "square", bg: "#0369a1", icon: "🛢" },
+    booster: { shape: "triangle", bg: "#7c3aed", icon: "⚙" },
+    valve: { shape: "diamond", bg: "#f59e0b", icon: "◆" },
+    hydrant: { shape: "circle", bg: "#dc2626", icon: "H" },
+    meter_induk: { shape: "diamond", bg: "#166534", icon: "M" },
+  };
+
+  function makeDivIcon(type) {
+    const cfg = POINT_ICONS[type];
+    const base = `display:flex;align-items:center;justify-content:center;width:22px;height:22px;background:${cfg.bg};color:#fff;font-size:10px;font-weight:700;box-shadow:0 0 0 2px #fff;`;
+    let style = base + "border-radius:50%;";
+    if (cfg.shape === "square") style = base + "border-radius:4px;";
+    if (cfg.shape === "diamond") style = base + "transform:rotate(45deg);border-radius:4px;";
+    if (cfg.shape === "triangle") style = base + "clip-path:polygon(50% 0,0 100%,100% 100%);";
+    const inner = cfg.icon ? `<span style="${cfg.shape === 'diamond' ? 'display:inline-block;transform:rotate(-45deg);' : ''}">${cfg.icon}</span>` : "";
+    return L.divIcon({ html: `<div style="${style}">${inner}</div>`, className: "", iconSize: [22, 22], iconAnchor: [11, 11] });
+  }
+
+  SIGAS_DATA.points.forEach(pt => {
+    const marker = L.marker([pt.lat, pt.lng], { icon: makeDivIcon(pt.type) });
+    marker.on("click", () => AssetDrawer.open(pt.id, pt.type));
+    marker.bindTooltip(pt.nama || pt.id, { direction: "top" });
+    marker.addTo(layerGroups[pt.type]);
+    pointLayers[pt.id] = marker;
+  });
+
+  // Findings as simple colored circle markers with popup
+  const FINDING_COLOR = { Kebocoran: "#dc2626", Kerusakan: "#f97316", "Sambungan mencurigakan": "#9333ea", "Meter rusak": "#475569" };
+  const findingLayers = {};
+  SIGAS_DATA.findings.forEach(f => {
+    if (f.lat == null) return;
+    const m = L.circleMarker([f.lat, f.lng], { radius: 8, color: "#fff", weight: 2, fillColor: FINDING_COLOR[f.jenis] || "#475569", fillOpacity: 1 });
+    m.bindPopup(`
+      <strong>${f.jenis}</strong><br>${f.zona} · ${f.tanggal}<br>
+      ${badgeHtml(f.status)}<br><span style="color:#475569;">${f.deskripsi}</span>
+    `);
+    m.addTo(layerGroups.temuan);
+    findingLayers[f.id] = m;
+  });
+
+  // Zone boundary circles (approximate, prototype only)
+  SIGAS_DATA.zones.forEach(z => {
+    if (!z.center) return;
+    const circle = L.circle(z.center, { radius: z.radius, color: z.color, weight: 2, fillColor: z.color, fillOpacity: 0.08, dashArray: "4 4" });
+    circle.bindTooltip(z.name, { permanent: true, direction: "center", className: "", opacity: 0.85 });
+    circle.addTo(layerGroups.zona);
+  });
+
+  // ---------- Layer toggles ----------
+  document.querySelectorAll("[data-layer]").forEach(input => {
+    input.addEventListener("change", (e) => {
+      const key = e.target.dataset.layer;
+      if (e.target.checked) map.addLayer(layerGroups[key]); else map.removeLayer(layerGroups[key]);
+    });
+  });
+
+  // ---------- Filters (zona highlight: dim non-matching) ----------
+  function applyFilters() {
+    const zona = document.getElementById("filterZona").value;
+    const status = document.getElementById("filterStatus").value;
+    const akurasi = document.getElementById("filterAkurasi").value;
+    SIGAS_DATA.pipes.forEach(p => {
+      const match = (!zona || p.zona === zona) && (!status || p.status === status) && (!akurasi || p.akurasi === akurasi);
+      pipeLayers[p.id].setStyle({ opacity: match ? 1 : 0.12 });
+    });
+    SIGAS_DATA.points.forEach(pt => {
+      const match = (!zona || pt.zona === zona) && (!status || pt.status === status) && (!akurasi || pt.akurasi === akurasi);
+      const el = pointLayers[pt.id].getElement();
+      if (el) el.style.opacity = match ? 1 : 0.15;
+    });
+  }
+  ["filterZona", "filterStatus", "filterAkurasi", "filterJenis"].forEach(id => {
+    document.getElementById(id).addEventListener("change", applyFilters);
+  });
+  document.getElementById("resetFilterBtn").addEventListener("click", () => {
+    ["filterZona", "filterJenis", "filterStatus", "filterAkurasi"].forEach(id => document.getElementById(id).value = "");
+    applyFilters();
+  });
+
+  // ---------- Map controls ----------
+  document.getElementById("zoomInBtn").addEventListener("click", () => map.zoomIn());
+  document.getElementById("zoomOutBtn").addEventListener("click", () => map.zoomOut());
+  document.getElementById("locateBtn").addEventListener("click", () => {
+    Shell.toast("Lokasi saya: simulasi (menampilkan posisi di tengah jaringan).", "info");
+    map.setView([-6.8970, 107.6180], 15);
+  });
+
+  // ---------- Measure tool ----------
+  let measureActive = false, measurePts = [], measureLine = null, measureMarkers = [];
+  document.getElementById("measureBtn").addEventListener("click", (e) => {
+    measureActive = !measureActive;
+    e.target.style.background = measureActive ? "#0369a1" : "#fff";
+    e.target.style.color = measureActive ? "#fff" : "#000";
+    measurePts = []; measureMarkers.forEach(m => map.removeLayer(m)); measureMarkers = [];
+    if (measureLine) { map.removeLayer(measureLine); measureLine = null; }
+    document.getElementById("measureResult").style.display = "none";
+    if (measureActive) Shell.toast("Klik dua titik di peta untuk mengukur jarak.", "info");
+  });
+  map.on("click", (e) => {
+    if (!measureActive) return;
+    measurePts.push(e.latlng);
+    const marker = L.circleMarker(e.latlng, { radius: 4, color: "#0369a1" }).addTo(map);
+    measureMarkers.push(marker);
+    if (measurePts.length === 2) {
+      measureLine = L.polyline(measurePts, { color: "#0369a1", weight: 3 }).addTo(map);
+      const dist = measurePts[0].distanceTo(measurePts[1]);
+      const resultEl = document.getElementById("measureResult");
+      resultEl.style.display = "block";
+      resultEl.textContent = `Jarak: ${dist >= 1000 ? (dist / 1000).toFixed(2) + " km" : Math.round(dist) + " m"}`;
+      measureActive = false;
+      document.getElementById("measureBtn").style.background = "#fff";
+      document.getElementById("measureBtn").style.color = "#000";
+    }
+  });
+
+  // ---------- Edit mode ----------
+  const editBar = document.getElementById("editBar");
+  document.getElementById("editModeBtn").addEventListener("click", () => editBar.classList.add("open"));
+  document.getElementById("editCancelBtn").addEventListener("click", () => {
+    editBar.classList.remove("open");
+    editBar.querySelectorAll("button[data-tool]").forEach(b => b.classList.remove("active-tool"));
+  });
+  document.getElementById("editSaveBtn").addEventListener("click", () => {
+    editBar.classList.remove("open");
+    Shell.toast("Perubahan geometri disimpan (simulasi).", "success");
+  });
+  editBar.querySelectorAll("button[data-tool]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      editBar.querySelectorAll("button[data-tool]").forEach(b => b.classList.remove("active-tool"));
+      btn.classList.add("active-tool");
+      const names = { titik: "Tambah titik", pipa: "Gambar pipa", geometri: "Ubah geometri", potong: "Potong/sambung pipa", hapus: "Hapus objek" };
+      Shell.toast(`Mode: ${names[btn.dataset.tool]}. Klik di peta untuk melanjutkan (simulasi).`, "info");
+    });
+  });
+
+  // Debug handles (useful for prototype inspection/testing)
+  window._map = map; window._pipeLayers = pipeLayers; window._pointLayers = pointLayers;
+
+  // ---------- Zoom to asset (used by drawer) ----------
+  window.SigasMap = {
+    zoomTo(id, kind) {
+      if (kind === "pipa" && pipeLayers[id]) {
+        map.fitBounds(pipeLayers[id].getBounds(), { maxZoom: 17 });
+        pipeLayers[id].setStyle({ weight: 8 });
+        setTimeout(() => pipeLayers[id].setStyle({ weight: DIAM_WEIGHTS[diameterClass(SIGAS_DATA.pipes.find(p=>p.id===id).diameter)] }), 1200);
+      } else if (pointLayers[id]) {
+        map.setView(pointLayers[id].getLatLng(), 17);
+        pointLayers[id].bounce && pointLayers[id].bounce();
+      }
+    },
+  };
+</script>
+</body>
+</html>

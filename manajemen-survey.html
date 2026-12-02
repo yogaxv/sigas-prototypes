@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Manajemen Survey — SIGAS</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="stylesheet" href="shared/styles.css">
+<style>
+  #areaDetailMap { height: 180px; border-radius: 6px; margin-bottom: 20px; }
+  .surveyor-row { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--divider); }
+  .surveyor-row:last-child { border-bottom: none; }
+  .surveyor-row .name { font-weight: 600; font-size: 13px; width: 110px; flex-shrink: 0; }
+  .surveyor-row .breakdown { flex: 1; }
+  .mini-stack { display: flex; height: 8px; border-radius: 4px; overflow: hidden; background: var(--divider); margin-bottom: 4px; }
+</style>
+</head>
+<body>
+<div class="app-shell">
+  <div class="sidebar" id="sidebar-root"></div>
+  <div class="main-col">
+    <div class="header" id="header-root"></div>
+    <div class="content">
+      <div class="table-toolbar">
+        <div class="input-row2" style="grid-template-columns:1fr 1fr;max-width:420px;">
+          <input type="text" placeholder="Cari area survey">
+          <select><option>Status: Semua</option><option>Berjalan</option><option>Selesai</option><option>Belum mulai</option></select>
+        </div>
+        <button class="btn btn-primary" onclick="openModal('addAreaModal')">+ Buat Area Survey</button>
+      </div>
+      <div class="card table-wrap">
+        <table>
+          <thead><tr><th>AREA</th><th>ZONA</th><th>SURVEYOR</th><th>TARGET DATA</th><th>PROGRES</th><th>PERIODE</th><th>STATUS</th><th></th></tr></thead>
+          <tbody id="areaBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="addAreaModal">
+  <div class="modal-box" style="width:480px;">
+    <div class="modal-title">Buat Area Survey</div>
+    <div class="modal-text">Gambar poligon area di peta, pilih surveyor, form, dan periode.</div>
+    <div class="field"><label>Nama Area</label><input type="text" placeholder="Zona G - Teratai (RT 01-02)"></div>
+    <div class="input-row2">
+      <div class="field"><label>Zona</label><select id="modalZonaSelect"></select></div>
+      <div class="field"><label>Form yang dipakai</label><select><option>Form Survey Pipa Distribusi</option><option>Form Survey WM / Sambungan</option></select></div>
+    </div>
+    <div class="input-row2">
+      <div class="field"><label>Tanggal mulai</label><input type="date"></div>
+      <div class="field"><label>Tanggal selesai</label><input type="date"></div>
+    </div>
+    <div class="field"><label>Target jumlah data</label><input type="number" placeholder="500"></div>
+    <div class="modal-actions">
+      <button class="btn btn-secondary" onclick="closeModal('addAreaModal')">Batal</button>
+      <button class="btn btn-primary" onclick="closeModal('addAreaModal'); Shell.toast('Area survey baru dibuat (simulasi).','success')">Simpan</button>
+    </div>
+  </div>
+</div>
+
+<!-- Detail area drawer -->
+<div class="drawer-backdrop" id="areaDrawerBackdrop" onclick="closeAreaDetail()"></div>
+<div class="drawer" id="areaDrawer" style="width:480px;">
+  <div class="drawer-header">
+    <button class="close-x" onclick="closeAreaDetail()">✕</button>
+    <div class="kind" id="adKind">Area Survey</div>
+    <div class="id" id="adName" style="font-size:16px;">—</div>
+    <div id="adMeta" style="font-size:12px;color:var(--slate);margin-bottom:8px;"></div>
+    <div id="adBadge"></div>
+  </div>
+  <div class="drawer-body">
+    <div class="section-title" style="font-size:13px;">Peta Area</div>
+    <div id="areaDetailMap"></div>
+    <div class="section-title" style="font-size:13px;">Data Masuk per Surveyor</div>
+    <div id="adSurveyorList"></div>
+  </div>
+  <div class="drawer-footer">
+    <button class="btn btn-secondary" onclick="closeAreaDetail()">Tutup</button>
+    <button class="btn btn-primary" onclick="Shell.toast('Membuka form edit area (simulasi).','info')">Edit Area</button>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
+<script src="shared/data.js"></script>
+<script src="shared/shell.js"></script>
+<script src="shared/app.js"></script>
+<script>
+  Shell.mount({ active: "manajemen-survey", breadcrumb: "Survey / Manajemen Survey" });
+  SIGAS_DATA.zones.forEach(z => { const o=document.createElement("option"); o.textContent=z.name; document.getElementById("modalZonaSelect").appendChild(o); });
+
+  document.getElementById("areaBody").innerHTML = SIGAS_DATA.surveyAreas.map((a, i) => `
+    <tr>
+      <td>${a.nama}</td><td>${a.zona}</td><td>${a.surveyor}</td><td>${a.target}</td>
+      <td style="min-width:140px;">
+        <div class="hbar-track" style="height:6px;margin-bottom:4px;"><div class="hbar-fill" style="width:${a.progres}%;"></div></div>
+        <span style="font-size:11px;color:var(--slate);">${a.progres}%</span>
+      </td>
+      <td>${a.periode}</td><td>${badgeHtml(a.status)}</td>
+      <td><a href="#" style="color:var(--link);" onclick="openAreaDetail(${i});return false;">Detail</a></td>
+    </tr>`).join("");
+
+  let areaDetailMapInstance = null;
+  window.openAreaDetail = (i) => {
+    const a = SIGAS_DATA.surveyAreas[i];
+    document.getElementById("adKind").textContent = `Area Survey — ${a.zona}`;
+    document.getElementById("adName").textContent = a.nama;
+    document.getElementById("adMeta").textContent = `${a.periode} · Target: ${a.target}`;
+    document.getElementById("adBadge").innerHTML = badgeHtml(a.status);
+
+    const perSurveyor = (a.detail && a.detail.perSurveyor) || [];
+    document.getElementById("adSurveyorList").innerHTML = perSurveyor.length ? perSurveyor.map(s => {
+      const pctOk = s.jumlah ? Math.round(s.disetujui / s.jumlah * 100) : 0;
+      const pctWait = s.jumlah ? Math.round(s.menunggu / s.jumlah * 100) : 0;
+      const pctReject = s.jumlah ? 100 - pctOk - pctWait : 0;
+      return `
+      <div class="surveyor-row">
+        <div class="name">${s.nama}</div>
+        <div class="breakdown">
+          <div class="mini-stack">
+            <div style="width:${pctOk}%;background:#166534;"></div>
+            <div style="width:${pctWait}%;background:#1e40af;"></div>
+            <div style="width:${pctReject}%;background:#991b1b;"></div>
+          </div>
+          <div style="font-size:11px;color:var(--slate);">${s.jumlah} data · ${s.disetujui} disetujui · ${s.menunggu} menunggu · ${s.ditolak} ditolak</div>
+        </div>
+      </div>`;
+    }).join("") : `<div class="empty-state" style="padding:24px;"><div class="icon">🗂</div><div class="title">Belum ada data masuk</div></div>`;
+
+    document.getElementById("areaDrawer").classList.add("open");
+    document.getElementById("areaDrawerBackdrop").classList.add("open");
+
+    setTimeout(() => {
+      if (areaDetailMapInstance) { areaDetailMapInstance.remove(); areaDetailMapInstance = null; }
+      const zone = SIGAS_DATA.zones.find(z => z.code === a.zonaCode);
+      const map = L.map("areaDetailMap", { scrollWheelZoom: false }).setView(zone ? zone.center : [-6.8970, 107.6180], 14);
+      L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { attribution: "© OpenStreetMap contributors", maxZoom: 19 }).addTo(map);
+      if (zone) {
+        L.circle(zone.center, { radius: zone.radius, color: zone.color, weight: 2, fillColor: zone.color, fillOpacity: 0.12, dashArray: "4 4" }).addTo(map);
+      }
+      SIGAS_DATA.pipes.filter(p => p.zona.startsWith(a.zona)).forEach(p => {
+        const color = p.status === "Disetujui" ? "#166534" : p.status === "Menunggu validasi" ? "#1e40af" : "#991b1b";
+        L.polyline(p.coords, { color, weight: 3 }).addTo(map);
+      });
+      SIGAS_DATA.points.filter(pt => pt.zona.startsWith(a.zona)).forEach(pt => {
+        const color = pt.status === "Disetujui" ? "#166534" : pt.status === "Menunggu validasi" ? "#1e40af" : "#991b1b";
+        L.circleMarker([pt.lat, pt.lng], { radius: 6, color: "#fff", weight: 2, fillColor: color, fillOpacity: 1 }).addTo(map);
+      });
+      areaDetailMapInstance = map;
+      map.invalidateSize();
+    }, 50);
+  };
+  window.closeAreaDetail = () => {
+    document.getElementById("areaDrawer").classList.remove("open");
+    document.getElementById("areaDrawerBackdrop").classList.remove("open");
+  };
+</script>
+</body>
+</html>

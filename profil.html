@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Profil Saya — SIGAS</title>
+<link rel="stylesheet" href="shared/styles.css">
+</head>
+<body>
+<div class="app-shell">
+  <div class="sidebar" id="sidebar-root"></div>
+  <div class="main-col">
+    <div class="header" id="header-root"></div>
+    <div class="content">
+      <div class="card" style="max-width:600px;">
+        <div style="display:flex;align-items:center;gap:14px;margin-bottom:16px;">
+          <div class="avatar-circle" style="width:56px;height:56px;font-size:20px;" id="profAvatar"></div>
+          <div>
+            <div style="font-size:16px;font-weight:600;" id="profName"></div>
+            <div style="font-size:12px;color:var(--slate);" id="profRole"></div>
+          </div>
+        </div>
+        <hr class="divider-soft">
+        <div class="field" style="margin-top:16px;"><label>Nama</label><input type="text" id="fName"></div>
+        <div class="field"><label>Email</label><input type="text" id="fEmail"></div>
+        <div class="field"><label>No. HP</label><input type="text" id="fPhone"></div>
+        <button class="btn btn-primary" id="saveBtn">Simpan Perubahan</button>
+
+        <div style="margin-top:24px;">
+          <div style="font-size:13px;font-weight:600;margin-bottom:6px;">Keamanan</div>
+          <a href="#" style="font-size:12px;color:var(--link);" onclick="openModal('pwModal');return false;">Ganti Password</a>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="pwModal">
+  <div class="modal-box">
+    <div class="modal-title">Ganti Password</div>
+    <div class="field"><label>Password lama</label><input type="password"></div>
+    <div class="field"><label>Password baru</label><input type="password"></div>
+    <div class="field"><label>Konfirmasi password baru</label><input type="password"></div>
+    <div class="modal-actions">
+      <button class="btn btn-secondary" onclick="closeModal('pwModal')">Batal</button>
+      <button class="btn btn-primary" onclick="closeModal('pwModal'); Shell.toast('Password berhasil diubah.','success')">Simpan</button>
+    </div>
+  </div>
+</div>
+
+<script src="shared/data.js"></script>
+<script src="shared/shell.js"></script>
+<script src="shared/app.js"></script>
+<script>
+  Shell.mount({ active: "", breadcrumb: "Profil Saya" });
+  const u = SIGAS_DATA.currentUser;
+  document.getElementById("profAvatar").textContent = u.initial;
+  document.getElementById("profName").textContent = u.name;
+  document.getElementById("profRole").textContent = u.role;
+  document.getElementById("fName").value = u.name;
+  document.getElementById("fEmail").value = u.email;
+  document.getElementById("fPhone").value = u.phone;
+  document.getElementById("saveBtn").addEventListener("click", () => Shell.toast("Perubahan profil disimpan.", "success"));
+</script>
+</body>
+</html>

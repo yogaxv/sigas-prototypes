@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Export Data — SIGAS</title>
+<link rel="stylesheet" href="shared/styles.css">
+</head>
+<body>
+<div class="app-shell">
+  <div class="sidebar" id="sidebar-root"></div>
+  <div class="main-col">
+    <div class="header" id="header-root"></div>
+    <div class="content">
+      <div class="card" style="max-width:480px;margin-bottom:28px;">
+        <div class="section-title">Export Data</div>
+        <div class="field">
+          <label>Jenis data</label>
+          <select><option>Pipa</option><option>Sambungan Pelanggan / WM</option><option>Semua aset titik</option><option>Temuan</option></select>
+        </div>
+        <div class="field">
+          <label>Zona</label>
+          <select id="zonaSelect"><option value="">Semua zona</option></select>
+        </div>
+        <div class="field">
+          <label>Status data</label>
+          <select><option>Disetujui</option><option>Menunggu validasi</option><option>Semua status</option></select>
+        </div>
+        <div class="field">
+          <label>Format</label>
+          <select><option>SHP (ZIP)</option><option>GeoJSON</option><option>KML</option><option>Excel</option></select>
+          <div class="hint">Format tersedia: SHP, GeoJSON, KML, Excel</div>
+        </div>
+        <button class="btn btn-primary" id="exportBtn">Export</button>
+      </div>
+
+      <div class="section-title">Siap Diunduh</div>
+      <div class="card table-wrap">
+        <table>
+          <thead><tr><th>FILE</th><th>JENIS DATA</th><th>FORMAT</th><th>UKURAN</th><th>DIBUAT</th><th></th></tr></thead>
+          <tbody id="readyBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="shared/data.js"></script>
+<script src="shared/shell.js"></script>
+<script src="shared/app.js"></script>
+<script>
+  Shell.mount({ active: "export", breadcrumb: "Peta & Data / Export Data" });
+  SIGAS_DATA.zones.forEach(z => {
+    const opt = document.createElement("option"); opt.textContent = z.name;
+    document.getElementById("zonaSelect").appendChild(opt);
+  });
+  function renderReady() {
+    document.getElementById("readyBody").innerHTML = SIGAS_DATA.exportReady.map(r => `
+      <tr><td>${r.file}</td><td>${r.jenis}</td><td>${r.format}</td><td>${r.ukuran}</td><td>${r.dibuat}</td>
+      <td><a href="#" style="color:var(--link);" onclick="Shell.toast('Mengunduh ${r.file} (simulasi)','info');return false;">Unduh</a></td></tr>
+    `).join("");
+  }
+  document.getElementById("exportBtn").addEventListener("click", () => {
+    SIGAS_DATA.exportReady.unshift({ file: `export_data_${Date.now()}`.slice(0,24) + ".zip", jenis: "Pipa", format: "SHP", ukuran: "—", dibuat: "Baru saja · diproses" });
+    renderReady();
+    Shell.toast("Export sedang diproses, file akan muncul di daftar.", "success");
+  });
+  renderReady();
+</script>
+</body>
+</html>

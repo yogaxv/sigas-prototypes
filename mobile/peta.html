@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Peta Survey — SIGAS Survey</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="stylesheet" href="shared/styles.css">
+</head>
+<body>
+<div class="device-outer">
+  <div class="device">
+    <div class="screen">
+      <div class="status-bar" id="statusBar"></div>
+      <div class="app-header"><div class="title">Peta Survey</div><div style="font-size:12px;color:var(--slate);" id="areaLabel"></div></div>
+      <div class="map-wrap">
+        <div id="mmap"></div>
+        <div class="accuracy-chip" id="accChip">📍 Akurasi ±5 m</div>
+        <div class="fab-col">
+          <div class="fab" id="layerFab" title="Layer">☰</div>
+          <div class="fab" id="locateFab" title="Lokasi saya">⌖</div>
+          <div class="fab fab-main" id="addFab" title="Tambah Data">+</div>
+        </div>
+      </div>
+      <div class="bottom-nav" id="bottomNav"></div>
+    </div>
+
+    <!-- Bottom sheet: tap existing object -->
+    <div class="sheet-backdrop" id="objSheetBackdrop" onclick="closeObjSheet()"></div>
+    <div class="bottom-sheet" id="objSheet">
+      <div class="sheet-handle"></div>
+      <div class="sheet-header" id="objSheetTitle"></div>
+      <div class="sheet-body" id="objSheetBody"></div>
+    </div>
+
+    <!-- Bottom sheet: pilih jenis data (M-04) -->
+    <div class="sheet-backdrop" id="jenisSheetBackdrop" onclick="closeJenisSheet()"></div>
+    <div class="bottom-sheet" id="jenisSheet" style="max-height:80%;">
+      <div class="sheet-handle"></div>
+      <div class="sheet-header">Pilih Jenis Data</div>
+      <div class="sheet-body" id="jenisSheetBody"></div>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
+<script src="shared/data.js"></script>
+<script src="shared/app.js"></script>
+<script>
+  renderStatusBar(); renderBottomNav("peta");
+  const areaId = qs("area") || "AREA-A1";
+  const area = SURVEY_TASKS.find(a => a.id === areaId) || SURVEY_TASKS[0];
+  document.getElementById("areaLabel").textContent = area.nama.split(" (")[0];
+
+  const map = L.map("mmap", { zoomControl: false }).setView(MAP_CENTER, 16);
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { attribution: "© OpenStreetMap contributors", maxZoom: 19 }).addTo(map);
+
+  const STATUS_COLOR = { draft: "#94a3b8", menunggu: "#3b82f6", terkirim: "#3b82f6", ditolak: "#dc2626", disetujui: "#166534" };
+
+  // Existing reference assets (read-only, already in system)
+  const refLayer = L.layerGroup().addTo(map);
+  EXISTING_ASSETS.pipes.forEach(p => {
+    const line = L.polyline(p.coords, { color: "#1e3a8a", weight: 3 });
+    line.on("click", () => openObjSheet({ kind: "ref-pipa", id: p.id }));
+    line.addTo(refLayer);
+  });
+  EXISTING_ASSETS.points.forEach(p => {
+    const marker = L.circleMarker([p.lat, p.lng], { radius: 8, color: "#fff", weight: 2, fillColor: "#0f172a", fillOpacity: 1 });
+    marker.on("click", () => openObjSheet({ kind: "ref-" + p.type, id: p.id, nama: p.nama }));
+    marker.addTo(refLayer);
+  });
+
+  // My survey entries (own data) plotted on the map
+  const mineLayer = L.layerGroup().addTo(map);
+  function drawMyEntries() {
+    mineLayer.clearLayers();
+    Store.getEntries().filter(e => e.area === area.id).forEach(e => {
+      const color = STATUS_COLOR[e.status];
+      if (e.geometri === "garis" && e.coords) {
+        const line = L.polyline(e.coords, { color, weight: 4, dashArray: e.status === "draft" ? "6 6" : null });
+        line.on("click", () => openObjSheet({ kind: "mine", entryId: e.id }));
+        line.addTo(mineLayer);
+      } else if (e.lokasi) {
+        const marker = L.circleMarker([e.lokasi.lat, e.lokasi.lng], { radius: 9, color: "#fff", weight: 2, fillColor: color, fillOpacity: 1 });
+        marker.on("click", () => openObjSheet({ kind: "mine", entryId: e.id }));
+        marker.addTo(mineLayer);
+      }
+    });
+  }
+  drawMyEntries();
+
+  // My GPS location (simulated)
+  const meMarker = L.marker(MAP_CENTER, { icon: L.divIcon({ html: '<div style="width:16px;height:16px;border-radius:50%;background:#0369a1;border:3px solid #fff;box-shadow:0 0 0 2px #0369a1;"></div>', className: "", iconSize: [16,16], iconAnchor: [8,8] }) }).addTo(map);
+
+  document.getElementById("locateFab").addEventListener("click", () => {
+    map.setView(MAP_CENTER, 17);
+    toast("Lokasi saya: akurasi ±5 m (simulasi).", "info");
+  });
+  document.getElementById("layerFab").addEventListener("click", () => {
+    const show = !map.hasLayer(refLayer);
+    if (show) refLayer.addTo(map); else map.removeLayer(refLayer);
+    toast(show ? "Layer aset existing ditampilkan." : "Layer aset existing disembunyikan.", "info");
+  });
+
+  // ---------- Object bottom sheet ----------
+  function openObjSheet({ kind, id, entryId, nama }) {
+    const title = document.getElementById("objSheetTitle");
+    const body = document.getElementById("objSheetBody");
+    if (kind === "mine") {
+      const e = Store.getEntry(entryId);
+      title.textContent = `${e.jenisLabel} — ${e.id}`;
+      const canEdit = e.status === "draft" || e.status === "ditolak";
+      body.innerHTML = `
+        <div style="margin-bottom:10px;">${badgeForStatus(e.status)}</div>
+        <div style="font-size:13px;color:var(--slate);margin-bottom:14px;">${e.waktu}${e.panjang ? ' · ' + e.panjang + ' m' : ''}</div>
+        ${e.alasanTolak ? `<div class="banner-reject">Alasan ditolak: ${e.alasanTolak}</div>` : ""}
+        <div class="btn-row">
+          <button class="btn btn-secondary" onclick="toast('Menampilkan detail lengkap (simulasi).','info')">Lihat detail</button>
+          ${canEdit ? `<button class="btn btn-primary" onclick="location.href='form.html?editId=${e.id}'">Edit</button>` : ""}
+        </div>`;
+    } else {
+      const label = { "ref-pipa": "Pipa (data existing)", "ref-reservoir": "Reservoir", "ref-valve": "Valve" }[kind] || "Aset";
+      title.textContent = `${label} — ${id}`;
+      body.innerHTML = `
+        <div style="font-size:13px;color:var(--slate);margin-bottom:14px;">${nama || "Data existing dari sistem (hasil survey sebelumnya)."}</div>
+        <button class="btn btn-secondary" onclick="toast('Menampilkan detail lengkap (simulasi).','info')">Lihat detail</button>`;
+    }
+    document.getElementById("objSheet").classList.add("open");
+    document.getElementById("objSheetBackdrop").classList.add("open");
+  }
+  window.closeObjSheet = () => {
+    document.getElementById("objSheet").classList.remove("open");
+    document.getElementById("objSheetBackdrop").classList.remove("open");
+  };
+
+  // ---------- Jenis data bottom sheet (M-04) ----------
+  document.getElementById("jenisSheetBody").innerHTML = JENIS_DATA.map(g => `
+    <div class="sheet-group-label">${g.group}</div>
+    ${g.items.map(it => `
+      <div class="list-item" style="cursor:pointer;" onclick="pickJenis('${it.key}')">
+        <div class="ic-box">${it.icon}</div>
+        <div class="main"><div class="t1">${it.label}</div><div class="t2">${it.geometri === 'garis' ? 'Gambar garis pipa' : 'Tandai titik lokasi'}</div></div>
+        <div style="color:var(--slate-light);">›</div>
+      </div>`).join("")}
+  `).join("");
+
+  document.getElementById("addFab").addEventListener("click", () => {
+    document.getElementById("jenisSheet").classList.add("open");
+    document.getElementById("jenisSheetBackdrop").classList.add("open");
+  });
+  window.closeJenisSheet = () => {
+    document.getElementById("jenisSheet").classList.remove("open");
+    document.getElementById("jenisSheetBackdrop").classList.remove("open");
+  };
+  window.pickJenis = (key) => {
+    const jenis = findJenis(key);
+    window.location.href = `lokasi.html?jenis=${key}&geometri=${jenis.geometri}&area=${area.id}`;
+  };
+</script>
+</body>
+</html>

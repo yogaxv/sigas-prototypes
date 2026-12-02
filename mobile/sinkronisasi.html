@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Sinkronisasi — SIGAS Survey</title>
+<link rel="stylesheet" href="shared/styles.css">
+<style>
+  .switch { position: relative; width: 44px; height: 26px; flex-shrink: 0; }
+  .switch input { opacity: 0; width: 0; height: 0; }
+  .switch .track { position: absolute; inset: 0; background: var(--border-input); border-radius: 999px; cursor: pointer; transition: .15s; }
+  .switch .track:before { content: ""; position: absolute; width: 20px; height: 20px; left: 3px; top: 3px; background: #fff; border-radius: 50%; transition: .15s; }
+  .switch input:checked + .track { background: var(--link); }
+  .switch input:checked + .track:before { transform: translateX(18px); }
+  .row-between { display: flex; justify-content: space-between; align-items: center; }
+</style>
+</head>
+<body>
+<div class="device-outer">
+  <div class="device">
+    <div class="screen">
+      <div class="status-bar" id="statusBar"></div>
+      <div class="app-header"><div class="back" onclick="history.back()">←</div><div class="title">Sinkronisasi & Peta Offline</div></div>
+      <div class="screen-body">
+
+        <div class="card">
+          <div style="font-size:13px;color:var(--slate);margin-bottom:4px;">Sinkronisasi terakhir</div>
+          <div style="font-weight:700;margin-bottom:14px;" id="lastSyncLabel">03 Nov 2026, 11:20</div>
+          <div class="row-between" style="margin-bottom:14px;">
+            <span style="font-size:13px;">Data menunggu terkirim</span><strong id="queueCount">0</strong>
+          </div>
+          <div class="row-between" style="margin-bottom:14px;">
+            <span style="font-size:13px;">Foto dalam antrian</span><strong id="photoQueueCount">0</strong>
+          </div>
+          <button class="btn btn-primary" id="syncBtn">🔄 Sinkronkan Sekarang</button>
+        </div>
+
+        <div class="card">
+          <div class="row-between">
+            <span style="font-size:14px;font-weight:600;">Kirim foto hanya lewat Wi-Fi</span>
+            <label class="switch"><input type="checkbox" id="wifiOnlyToggle" checked><span class="track"></span></label>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="row-between">
+            <span style="font-size:14px;font-weight:600;">Mode offline (simulasi presentasi)</span>
+            <label class="switch"><input type="checkbox" id="offlineToggle"><span class="track"></span></label>
+          </div>
+          <div class="hint" style="margin-top:8px;">Untuk mendemokan bahwa aplikasi tetap bisa dipakai penuh tanpa sinyal.</div>
+        </div>
+
+        <div style="font-size:13px;font-weight:700;margin:16px 0 10px;">Area Peta Offline</div>
+        <div id="offlineAreas"></div>
+      </div>
+      <div class="bottom-nav" id="bottomNav"></div>
+    </div>
+  </div>
+</div>
+<script src="shared/data.js"></script>
+<script src="shared/app.js"></script>
+<script>
+  renderStatusBar(); renderBottomNav("");
+
+  function refreshCounts() {
+    const c = Store.counts();
+    document.getElementById("queueCount").textContent = c.menungguTerkirim;
+    document.getElementById("photoQueueCount").textContent = Store.getEntries().filter(e => e.status === "menunggu").reduce((s,e) => s + (e.foto||0), 0);
+  }
+  refreshCounts();
+
+  document.getElementById("offlineToggle").checked = !Store.isOnline();
+  document.getElementById("offlineToggle").addEventListener("change", (e) => {
+    Store.setOnline(!e.target.checked);
+    renderStatusBar();
+    toast(e.target.checked ? "Mode offline diaktifkan." : "Online kembali.", "info");
+  });
+
+  document.getElementById("syncBtn").addEventListener("click", (e) => {
+    if (!Store.isOnline()) { toast("Tidak ada koneksi — data tetap tersimpan di perangkat.", "error"); return; }
+    const btn = e.target;
+    btn.disabled = true; btn.textContent = "Menyinkronkan...";
+    setTimeout(() => {
+      Store.syncAll();
+      refreshCounts();
+      renderStatusBar();
+      document.getElementById("lastSyncLabel").textContent = "Baru saja";
+      btn.disabled = false; btn.textContent = "🔄 Sinkronkan Sekarang";
+      toast("Semua data berhasil disinkronkan.", "success");
+    }, 1200);
+  });
+
+  const OFFLINE_AREAS_KEY = "sigas_mobile_offline_areas_v1";
+  function getOfflineAreas() {
+    let raw = localStorage.getItem(OFFLINE_AREAS_KEY);
+    if (!raw) {
+      const seed = [
+        { nama: "Zona A - Cempaka (RT 01-05)", ukuran: "18 MB", tanggal: "28 Okt 2026", downloaded: true },
+        { nama: "Zona A - Cempaka (RT 06-08)", ukuran: "—", tanggal: "—", downloaded: false },
+      ];
+      localStorage.setItem(OFFLINE_AREAS_KEY, JSON.stringify(seed));
+      return seed;
+    }
+    return JSON.parse(raw);
+  }
+  function saveOfflineAreas(list) { localStorage.setItem(OFFLINE_AREAS_KEY, JSON.stringify(list)); }
+
+  function renderOfflineAreas() {
+    const areas = getOfflineAreas();
+    document.getElementById("offlineAreas").innerHTML = areas.map((a, i) => `
+      <div class="card">
+        <div style="font-weight:600;font-size:13px;margin-bottom:4px;">${a.nama}</div>
+        <div style="font-size:12px;color:var(--slate);margin-bottom:10px;">${a.downloaded ? `${a.ukuran} · diunduh ${a.tanggal}` : "Belum diunduh"}</div>
+        <div class="btn-row">
+          ${a.downloaded
+            ? `<button class="btn btn-secondary btn-sm" onclick="updateArea(${i})">Perbarui</button><button class="btn btn-danger-ghost btn-sm" onclick="deleteArea(${i})">Hapus</button>`
+            : `<button class="btn btn-primary btn-sm" onclick="downloadArea(${i})">Unduh</button>`}
+        </div>
+      </div>
+    `).join("");
+  }
+  window.downloadArea = (i) => {
+    const areas = getOfflineAreas();
+    toast("Mengunduh peta area (simulasi)...", "info");
+    setTimeout(() => {
+      areas[i] = { ...areas[i], downloaded: true, ukuran: "22 MB", tanggal: "Hari ini" };
+      saveOfflineAreas(areas); renderOfflineAreas();
+      toast("Peta offline tersimpan di perangkat.", "success");
+    }, 900);
+  };
+  window.updateArea = (i) => { toast("Memperbarui peta area (simulasi)...", "info"); setTimeout(() => toast("Peta area sudah yang terbaru.", "success"), 800); };
+  window.deleteArea = (i) => {
+    const areas = getOfflineAreas();
+    areas[i] = { ...areas[i], downloaded: false, ukuran: "—", tanggal: "—" };
+    saveOfflineAreas(areas); renderOfflineAreas();
+    toast("Peta offline area dihapus.", "success");
+  };
+  renderOfflineAreas();
+</script>
+</body>
+</html>

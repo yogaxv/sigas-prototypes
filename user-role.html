@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Manajemen User & Role — SIGAS</title>
+<link rel="stylesheet" href="shared/styles.css">
+</head>
+<body>
+<div class="app-shell">
+  <div class="sidebar" id="sidebar-root"></div>
+  <div class="main-col">
+    <div class="header" id="header-root"></div>
+    <div class="content">
+      <div class="table-toolbar">
+        <div></div>
+        <button class="btn btn-primary" onclick="openAddUser()">+ Tambah User</button>
+      </div>
+      <div class="card table-wrap">
+        <table>
+          <thead><tr><th>NAMA</th><th>EMAIL</th><th>ROLE</th><th>ZONA TUGAS</th><th>STATUS</th><th>LOGIN TERAKHIR</th><th></th></tr></thead>
+          <tbody id="userBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="userModal">
+  <div class="modal-box">
+    <div class="modal-title" id="userModalTitle">Tambah User</div>
+    <div class="field"><label>Nama</label><input type="text" id="umName"></div>
+    <div class="field"><label>Email</label><input type="text" id="umEmail"></div>
+    <div class="input-row2">
+      <div class="field"><label>Role</label><select id="umRole"><option>Admin</option><option>Validator</option><option>Viewer</option><option>Surveyor</option></select></div>
+      <div class="field"><label>Zona tugas (surveyor)</label><select id="umZona"><option value="—">—</option></select></div>
+    </div>
+    <div class="modal-actions" style="justify-content:space-between;">
+      <button class="btn btn-danger-ghost btn-sm" id="umResetBtn" style="display:none;" onclick="Shell.toast('Email reset password terkirim (simulasi).','info')">Reset Password</button>
+      <div style="display:flex;gap:10px;">
+        <button class="btn btn-secondary" onclick="closeModal('userModal')">Batal</button>
+        <button class="btn btn-primary" onclick="saveUser()">Simpan</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="shared/data.js"></script>
+<script src="shared/shell.js"></script>
+<script src="shared/app.js"></script>
+<script>
+  Shell.mount({ active: "user-role", breadcrumb: "Administrasi / Manajemen User & Role" });
+  SIGAS_DATA.zones.forEach(z => { const o=document.createElement("option"); o.textContent=z.name; document.getElementById("umZona").appendChild(o); });
+
+  let users = [...SIGAS_DATA.users];
+  function renderUsers() {
+    document.getElementById("userBody").innerHTML = users.map((u, i) => `
+      <tr>
+        <td>${u.name}</td><td>${u.email}</td><td>${u.role}</td><td>${u.zona}</td><td>${badgeHtml(u.status)}</td><td>${u.lastLogin}</td>
+        <td><a href="#" style="color:var(--link);" onclick="editUser(${i});return false;">Edit</a></td>
+      </tr>`).join("");
+  }
+  let editingIdx = null;
+  window.openAddUser = () => {
+    editingIdx = null;
+    document.getElementById("userModalTitle").textContent = "Tambah User";
+    document.getElementById("umName").value = ""; document.getElementById("umEmail").value = "";
+    document.getElementById("umRole").value = "Surveyor"; document.getElementById("umZona").value = SIGAS_DATA.zones[0].name;
+    document.getElementById("umResetBtn").style.display = "none";
+    openModal("userModal");
+  };
+  window.editUser = (i) => {
+    editingIdx = i;
+    const u = users[i];
+    document.getElementById("userModalTitle").textContent = "Edit User";
+    document.getElementById("umName").value = u.name; document.getElementById("umEmail").value = u.email;
+    document.getElementById("umRole").value = u.role; document.getElementById("umZona").value = u.zona === "—" ? SIGAS_DATA.zones[0].name : u.zona;
+    document.getElementById("umResetBtn").style.display = "inline-flex";
+    openModal("userModal");
+  };
+  window.saveUser = () => {
+    const data = {
+      name: document.getElementById("umName").value || "User Baru",
+      email: document.getElementById("umEmail").value || "user.baru@sigas.id",
+      role: document.getElementById("umRole").value,
+      zona: document.getElementById("umRole").value === "Surveyor" ? document.getElementById("umZona").value : "—",
+      status: "Aktif", lastLogin: "—",
+    };
+    if (editingIdx === null) users.push(data); else users[editingIdx] = { ...users[editingIdx], ...data };
+    closeModal("userModal");
+    renderUsers();
+    Shell.toast("Data user disimpan.", "success");
+  };
+  renderUsers();
+</script>
+</body>
+</html>

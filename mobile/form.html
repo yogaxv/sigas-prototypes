@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Isi Form — SIGAS Survey</title>
+<link rel="stylesheet" href="shared/styles.css">
+</head>
+<body>
+<div class="device-outer">
+  <div class="device">
+    <div class="screen">
+      <div class="status-bar" id="statusBar"></div>
+      <div class="app-header">
+        <div class="back" onclick="history.back()">←</div>
+        <div class="title" id="pageTitle">Isi Form</div>
+      </div>
+      <div class="screen-body" id="formBody"></div>
+      <div class="sticky-bottom-bar">
+        <button class="btn btn-secondary" id="draftBtn">Simpan Draft</button>
+        <button class="btn btn-primary" id="sendBtn">Kirim</button>
+      </div>
+    </div>
+  </div>
+</div>
+<script src="shared/data.js"></script>
+<script src="shared/app.js"></script>
+<script>
+  renderStatusBar();
+  const editId = qs("editId");
+  let entry, jenisKey, geometri, areaId, location_, photoCount;
+
+  if (editId) {
+    entry = Store.getEntry(editId);
+    jenisKey = entry.jenis; geometri = entry.geometri; areaId = entry.area;
+    location_ = entry.geometri === "garis" ? { coords: entry.coords, panjang: entry.panjang } : entry.lokasi;
+    photoCount = entry.foto || 0;
+  } else {
+    jenisKey = qs("jenis"); geometri = qs("geometri"); areaId = qs("area");
+    location_ = JSON.parse(sessionStorage.getItem("sigas_pending_location") || "{}");
+    photoCount = 0;
+    entry = { fields: {} };
+  }
+  const jenis = findJenis(jenisKey);
+  const fieldDefs = FORM_FIELDS[jenisKey] || [];
+  document.getElementById("pageTitle").textContent = jenis ? jenis.label : "Isi Form";
+
+  function fieldHtml(f) {
+    const val = entry.fields[f.key] ?? "";
+    const reqMark = f.required ? '<span class="req">*</span>' : "";
+    let input;
+    if (f.type === "select") {
+      input = `<select data-key="${f.key}">
+        <option value="">Pilih...</option>
+        ${f.options.map(o => `<option ${o === val ? "selected" : ""}>${o}</option>`).join("")}
+      </select>`;
+    } else if (f.type === "textarea") {
+      input = `<textarea data-key="${f.key}" placeholder="${f.placeholder || ''}">${val}</textarea>`;
+    } else {
+      input = `<input type="${f.type}" data-key="${f.key}" value="${val}" placeholder="${f.placeholder || ''}">`;
+    }
+    return `<div class="field">
+      <label>${f.label} ${reqMark}</label>
+      ${input}
+      <div class="err" data-err-for="${f.key}">Wajib diisi</div>
+    </div>`;
+  }
+
+  let bodyHtml = "";
+  if (entry.status === "ditolak" && entry.alasanTolak) {
+    bodyHtml += `<div class="banner-reject">⚠ Ditolak: ${entry.alasanTolak}</div>`;
+  }
+  bodyHtml += `<div class="card" style="font-size:13px;color:var(--slate);">
+    📍 ${geometri === "garis" ? `Garis pipa · ${location_.panjang || 0} m` : `Titik lokasi tersimpan`}
+  </div>`;
+  bodyHtml += `<div class="field"><label>Zona / DMA</label><input type="text" value="${areaId === 'AREA-A2' ? 'Zona A - Cempaka (RT 06-08)' : 'Zona A - Cempaka (RT 01-05)'}" readonly></div>`;
+  bodyHtml += fieldDefs.map(fieldHtml).join("");
+  bodyHtml += `
+    <div class="field">
+      <label>Foto</label>
+      <div class="photo-row" id="photoRow"></div>
+      <div class="hint">Ambil dari kamera atau galeri, bisa lebih dari satu.</div>
+    </div>
+    <div class="field">
+      <label>Catatan</label>
+      <textarea data-key="catatan" placeholder="Catatan tambahan (opsional)">${entry.fields.catatan || ""}</textarea>
+    </div>
+  `;
+  document.getElementById("formBody").innerHTML = bodyHtml;
+
+  function renderPhotos() {
+    const row = document.getElementById("photoRow");
+    let html = "";
+    for (let i = 0; i < photoCount; i++) html += `<div class="photo-thumb">🖼️</div>`;
+    if (photoCount < 5) html += `<button type="button" class="photo-add" id="addPhotoBtn">📷</button>`;
+    row.innerHTML = html;
+    const btn = document.getElementById("addPhotoBtn");
+    if (btn) btn.addEventListener("click", () => { photoCount++; renderPhotos(); toast("Foto ditambahkan.", "success"); });
+  }
+  renderPhotos();
+
+  function collectFields() {
+    const data = {};
+    document.querySelectorAll("[data-key]").forEach(el => { data[el.dataset.key] = el.value; });
+    return data;
+  }
+  function validate(data) {
+    let ok = true;
+    document.querySelectorAll(".err").forEach(e => e.style.display = "none");
+    fieldDefs.filter(f => f.required).forEach(f => {
+      if (!data[f.key]) {
+        ok = false;
+        const errEl = document.querySelector(`[data-err-for="${f.key}"]`);
+        if (errEl) errEl.style.display = "block";
+      }
+    });
+    return ok;
+  }
+
+  function buildEntryPayload(status) {
+    const fields = collectFields();
+    const payload = {
+      jenis: jenisKey, jenisLabel: jenis.label, geometri, area: areaId,
+      status, waktu: "03 Nov 2026, " + new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }),
+      fields, foto: photoCount,
+    };
+    if (geometri === "garis") { payload.coords = location_.coords; payload.panjang = location_.panjang; }
+    else { payload.lokasi = location_.lat ? { lat: location_.lat, lng: location_.lng } : undefined; }
+    return payload;
+  }
+
+  document.getElementById("draftBtn").addEventListener("click", () => {
+    const payload = buildEntryPayload("draft");
+    if (editId) Store.updateEntry(editId, payload); else Store.addEntry(payload);
+    toast("Disimpan sebagai draft.", "success");
+    setTimeout(() => window.location.href = "riwayat.html?tab=draft", 500);
+  });
+
+  document.getElementById("sendBtn").addEventListener("click", () => {
+    const data = collectFields();
+    if (!validate(data)) { toast("Lengkapi field yang wajib diisi.", "error"); return; }
+    const payload = buildEntryPayload("menunggu");
+    if (editId) Store.updateEntry(editId, payload); else Store.addEntry(payload);
+    toast(Store.isOnline() ? "Data terkirim ke antrian, menyinkronkan..." : "Data disimpan, akan terkirim otomatis saat online.", "success");
+    setTimeout(() => window.location.href = "riwayat.html?tab=menunggu", 600);
+  });
+</script>
+</body>
+</html>

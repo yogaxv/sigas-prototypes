@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Tugas — SIGAS Survey</title>
+<link rel="stylesheet" href="shared/styles.css">
+</head>
+<body>
+<div class="device-outer">
+  <div class="device">
+    <div class="screen">
+      <div class="status-bar" id="statusBar"></div>
+      <div class="app-header"><div class="title">Tugas</div></div>
+      <div class="screen-body">
+        <div id="rejectBanner"></div>
+
+        <div class="summary-row">
+          <div class="summary-card"><div class="num" id="cHariIni">0</div><div class="lbl">Data hari ini</div></div>
+          <div class="summary-card"><div class="num" id="cMenunggu">0</div><div class="lbl">Menunggu terkirim</div></div>
+          <div class="summary-card"><div class="num" id="cDitolak">0</div><div class="lbl">Ditolak</div></div>
+        </div>
+
+        <div style="font-size:13px;font-weight:700;margin-bottom:10px;">Area Tugas Saya</div>
+        <div id="areaList"></div>
+      </div>
+      <div class="bottom-nav" id="bottomNav"></div>
+    </div>
+  </div>
+</div>
+<script src="shared/data.js"></script>
+<script src="shared/app.js"></script>
+<script>
+  renderStatusBar(); renderBottomNav("tugas");
+  const counts = Store.counts();
+  document.getElementById("cHariIni").textContent = counts.hariIni;
+  document.getElementById("cMenunggu").textContent = counts.menungguTerkirim;
+  document.getElementById("cDitolak").textContent = counts.ditolak;
+
+  if (counts.ditolak > 0) {
+    document.getElementById("rejectBanner").innerHTML = `
+      <div class="banner-reject" style="display:flex;justify-content:space-between;align-items:center;cursor:pointer;" onclick="location.href='riwayat.html?tab=ditolak'">
+        <span>⚠ Ada ${counts.ditolak} data yang perlu direvisi</span><span>→</span>
+      </div>`;
+  }
+
+  document.getElementById("areaList").innerHTML = SURVEY_TASKS.map(a => `
+    <div class="card">
+      <div style="font-weight:700;font-size:14px;margin-bottom:2px;">${a.nama}</div>
+      <div style="font-size:12px;color:var(--slate);margin-bottom:10px;">${a.periode} · ${a.masuk}/${a.target} data</div>
+      <div class="progress-track" style="margin-bottom:6px;"><div class="progress-fill" style="width:${a.progres}%;"></div></div>
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <span style="font-size:12px;color:var(--slate);">${a.progres}% selesai</span>
+        <button class="btn btn-primary btn-sm" onclick="location.href='peta.html?area=${a.id}'">Buka Peta</button>
+      </div>
+    </div>
+  `).join("");
+</script>
+</body>
+</html>

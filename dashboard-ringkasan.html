@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dashboard Ringkasan — SIGAS</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="stylesheet" href="shared/styles.css">
+<style>
+  #networkMap { height: 260px; border-radius: 6px; }
+</style>
+</head>
+<body>
+<div class="app-shell">
+  <div class="sidebar" id="sidebar-root"></div>
+  <div class="main-col">
+    <div class="header" id="header-root"></div>
+    <div class="content">
+      <div class="kpi-row" style="grid-template-columns:repeat(5,1fr);">
+        <div class="kpi-card"><div class="kpi-label">TOTAL PANJANG PIPA</div><div class="kpi-value">1.245,8 km</div><div class="kpi-delta up">▲ 12,4 km bulan ini</div></div>
+        <div class="kpi-card"><div class="kpi-label">JUMLAH WM</div><div class="kpi-value">48.230 SR</div><div class="kpi-delta up">▲ 320 SR bulan ini</div></div>
+        <div class="kpi-card"><div class="kpi-label">JUMLAH RESERVOIR</div><div class="kpi-value">18 unit</div><div class="kpi-delta">Stabil</div></div>
+        <div class="kpi-card"><div class="kpi-label">BOOSTER PUMP</div><div class="kpi-value">24 unit</div><div class="kpi-delta">Stabil</div></div>
+        <div class="kpi-card"><div class="kpi-label">TEMUAN TERBUKA</div><div class="kpi-value" style="color:#991b1b;">37 temuan</div><div class="kpi-delta down">▲ 5 vs bulan lalu</div></div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="section-title">Peta Jaringan</div>
+          <div id="networkMap"></div>
+          <div style="text-align:right;margin-top:10px;"><a href="peta-gis.html" style="font-size:12px;color:var(--link);">Buka peta penuh →</a></div>
+        </div>
+        <div>
+          <div class="card" style="margin-bottom:16px;">
+            <div class="section-title" style="font-size:14px;">Progres Survey Keseluruhan</div>
+            <div style="font-size:26px;font-weight:700;margin-bottom:10px;">68%</div>
+            <div class="hbar-track" style="height:8px;"><div class="hbar-fill" style="width:68%;"></div></div>
+          </div>
+          <div class="card">
+            <div class="section-title" style="font-size:14px;">5 Zona Progres Survey Terendah</div>
+            <div id="lowZones"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-top:16px;">
+        <div class="table-toolbar"><div class="section-title" style="margin-bottom:0;">Temuan Terbaru</div><a href="peta-gis.html" style="font-size:12px;color:var(--link);">Lihat semua →</a></div>
+        <div id="findingsList"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="findingModal">
+  <div class="modal-box" id="findingModalBody"></div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
+<script src="shared/data.js"></script>
+<script src="shared/shell.js"></script>
+<script src="shared/app.js"></script>
+<script>
+  Shell.mount({ active: "ringkasan", breadcrumb: "Dashboard / Ringkasan" });
+
+  // ---------- Peta Jaringan (mini, read-only) ----------
+  const map = L.map("networkMap", { zoomControl: false, scrollWheelZoom: false, dragging: false, attributionControl: false }).setView([-6.8970, 107.6180], 13);
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19 }).addTo(map);
+  function diameterClass(d) { if (d <= 50) return 0; if (d <= 110) return 1; if (d <= 200) return 2; if (d <= 300) return 3; return 4; }
+  const DIAM_WEIGHTS = [1, 2, 3, 4, 5];
+  const DIAM_COLORS = ["#93c5fd", "#3b82f6", "#1e3a8a", "#7c3aed", "#7f1d1d"];
+  SIGAS_DATA.pipes.forEach(p => {
+    L.polyline(p.coords, { color: DIAM_COLORS[diameterClass(p.diameter)], weight: DIAM_WEIGHTS[diameterClass(p.diameter)] }).addTo(map);
+  });
+  SIGAS_DATA.points.forEach(pt => {
+    L.circleMarker([pt.lat, pt.lng], { radius: 5, color: "#fff", weight: 1.5, fillColor: "#0f172a", fillOpacity: 1 }).addTo(map);
+  });
+
+  const lowZones = [
+    { name: "Zona C - Anggrek", pct: 38 }, { name: "Zona F - Kenanga", pct: 45 },
+    { name: "Zona A - Cempaka", pct: 52 }, { name: "Zona H - Dahlia", pct: 58 }, { name: "Zona B - Melati", pct: 61 },
+  ];
+  document.getElementById("lowZones").innerHTML = lowZones.map(z => `
+    <div style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--divider);font-size:13px;">
+      <span>${z.name}</span><strong>${z.pct}%</strong>
+    </div>`).join("");
+
+  // ---------- Temuan Terbaru (clickable) ----------
+  document.getElementById("findingsList").innerHTML = SIGAS_DATA.findings.map((f, i) => `
+    <div style="display:flex;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--divider);cursor:pointer;" onclick="showFinding(${i})">
+      <div>
+        <div style="font-weight:500;font-size:13px;">${f.jenis}</div>
+        <div style="font-size:11px;color:var(--slate);">${f.zona} · ${f.tanggal}</div>
+      </div>
+      ${badgeHtml(f.status)}
+    </div>`).join("");
+
+  window.showFinding = (i) => {
+    const f = SIGAS_DATA.findings[i];
+    document.getElementById("findingModalBody").innerHTML = `
+      <div class="modal-title">${f.jenis} — ${f.id}</div>
+      <div style="margin-bottom:12px;">${badgeHtml(f.status)} <span class="badge badge-gray">Keparahan: ${f.keparahan}</span></div>
+      <div style="font-size:13px;color:var(--slate);margin-bottom:4px;">${f.zona} · ${f.tanggal}</div>
+      <div style="font-size:13px;margin-bottom:16px;">${f.deskripsi}</div>
+      <div style="font-size:12px;color:var(--slate);margin-bottom:20px;">Dilaporkan oleh ${f.surveyor}</div>
+      <div class="modal-actions">
+        <button class="btn btn-secondary" onclick="closeModal('findingModal')">Tutup</button>
+        <button class="btn btn-primary" onclick="window.location.href='peta-gis.html'">Lihat di Peta</button>
+      </div>`;
+    openModal("findingModal");
+  };
+</script>
+</body>
+</html>
